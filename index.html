@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Portal Penelitian &amp; Pendaftaran | SIMAG INKA</title>
+  <meta name="description" content="Portal resmi pengajuan penelitian mahasiswa, cek status, verifikasi QR Code TTD elektronik, dan pendaftaran magang PT Industri Kereta Api (Persero).">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SIMAG INKA — Portal Penelitian &amp; Pendaftaran">
+  <meta property="og:description" content="Ajukan permohonan penelitian, lacak status, unduh surat balasan resmi, dan verifikasi TTD QR Code PT INKA (Persero).">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Busy & Toast Overlays -->
+  <div id="busy" popover="manual" hidden role="status" aria-live="polite">
+    <span class="spinner" aria-hidden="true"></span>
+    <div>
+      <strong id="busy-title">Memproses permintaan…</strong>
+      <div id="busy-hint" class="small muted">Mohon tunggu sebentar</div>
+    </div>
+  </div>
+  <div id="toast-region" role="region" aria-label="Notifikasi">
+    <div id="toast" popover="manual" hidden data-type="success">
+      <span id="toast-icon" class="toast-icon" aria-hidden="true"></span>
+      <div class="toast-content">
+        <strong id="toast-title">Berhasil</strong>
+        <span id="toast-message"></span>
+      </div>
+      <button type="button" id="toast-close" class="toast-close" aria-label="Tutup notifikasi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="sr-announce" class="visually-hidden" aria-live="polite"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 1. PUBLIC PORTAL SHELL                                                -->
+  <!-- ===================================================================== -->
+  <div id="public-shell" hidden>
+    <header class="topbar">
+      <div class="brand-lockup">
+        <span class="header-logo"><img class="js-brand-logo" src="" alt="INKA"></span>
+        <div class="brand-text">
+          <strong class="js-brand-name">SIMAG INKA</strong>
+          <span class="js-portal-subtitle">Portal Penelitian &amp; Pendaftaran</span>
+        </div>
+      </div>
+      <button type="button" id="btn-go-login" class="secondary btn-sm">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+        <span>Akses Internal</span>
+      </button>
+    </header>
+
+    <main class="public-container">
+      <section class="hero-card">
+        <span class="eyebrow js-company-name">PT Industri Kereta Api (Persero)</span>
+        <h1 class="js-portal-subtitle">Portal Penelitian &amp; Pendaftaran</h1>
+        <p>Ajukan permohonan penelitian mahasiswa secara daring, pantau proses persetujuan berjenjang (HCBP, Mentor, dan SM HCBP), serta unduh surat balasan resmi ber-QR Code verifikasi.</p>
+        <div class="hero-meta">
+          <span class="hero-chip">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            TTD Elektronik QR Code
+          </span>
+          <span class="hero-chip">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Seluruh Waktu dalam WIB
+          </span>
+          <span class="hero-chip">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            Format Berkas PDF
+          </span>
+        </div>
+      </section>
+
+      <nav class="public-tabs" aria-label="Menu layanan publik">
+        <button type="button" data-pub-tab="research" aria-pressed="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          Ajukan Penelitian
+        </button>
+        <button type="button" data-pub-tab="status" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          Cek Status &amp; Unduh Surat
+        </button>
+        <button type="button" data-pub-tab="internship" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+          Magang Mandiri (Segera)
+        </button>
+      </nav>
+
+      <!-- Tab: Form Pengajuan Penelitian -->
+      <section id="pub-tab-research" class="stack">
+        <div id="research-form-card" class="panel">
+          <div class="between" style="margin-bottom:10px">
+            <div>
+              <span class="eyebrow">Fase 1 — Formulir Publik Individu</span>
+              <h2>Pengajuan Penelitian Mahasiswa</h2>
+              <p class="muted small">1 pengajuan hanya berlaku untuk 1 mahasiswa (individu). Tidak perlu membuat akun untuk mengajukan.</p>
+            </div>
+            <span class="badge info">Tanpa Login</span>
+          </div>
+
+          <div id="submit-global-error" class="alert alert-error" role="alert" hidden style="margin-bottom:14px"></div>
+
+          <form id="research-form" class="stack" novalidate>
+            <div class="form-section-title"><span class="step-num">1</span> Data Identitas Mahasiswa</div>
+            <div class="grid2">
+              <div class="field">
+                <label for="rf-fullName">Nama Lengkap<span class="req">*</span></label>
+                <span id="rf-fullName-hint" class="hint">Sesuai Kartu Tanda Mahasiswa (KTM).</span>
+                <input id="rf-fullName" name="fullName" type="text" required minlength="3" maxlength="140" autocomplete="name" aria-describedby="rf-fullName-hint" data-error="rf-fullName-error">
+                <div id="rf-fullName-error" class="field-error">Nama lengkap wajib diisi minimal 3 karakter.</div>
+              </div>
+              <div class="field">
+                <label for="rf-nim">NIM<span class="req">*</span></label>
+                <span id="rf-nim-hint" class="hint">Nomor Induk Mahasiswa aktif.</span>
+                <input id="rf-nim" name="nim" type="text" required minlength="4" maxlength="50" aria-describedby="rf-nim-hint" data-error="rf-nim-error">
+                <div id="rf-nim-error" class="field-error">NIM wajib diisi.</div>
+              </div>
+            </div>
+
+            <div class="grid2">
+              <div class="field">
+                <label for="rf-email">Email Aktif<span class="req">*</span></label>
+                <span id="rf-email-hint" class="hint">Untuk pengecekan status &amp; notifikasi resmi (revisi/hasil).</span>
+                <input id="rf-email" name="email" type="email" required maxlength="255" autocomplete="email" aria-describedby="rf-email-hint" data-error="rf-email-error">
+                <div id="rf-email-error" class="field-error">Masukkan alamat email aktif yang valid.</div>
+              </div>
+              <div class="field">
+                <label for="rf-phone">No. Telepon / WhatsApp<span class="req">*</span></label>
+                <span id="rf-phone-hint" class="hint">Contoh: 081234567890 atau +6281234567890.</span>
+                <input id="rf-phone" name="phone" type="tel" required inputmode="tel" maxlength="25" autocomplete="tel" placeholder="08xxxxxxxxxx" aria-describedby="rf-phone-hint" data-error="rf-phone-error">
+                <div id="rf-phone-error" class="field-error">Masukkan nomor WhatsApp Indonesia yang valid.</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="rf-university">Universitas / Perguruan Tinggi<span class="req">*</span></label>
+              <span id="rf-university-hint" class="hint">WAJIB HURUF KAPITAL &amp; TIDAK BOLEH DISINGKAT. Contoh benar: <strong>INSTITUT TEKNOLOGI SEPULUH NOPEMBER</strong> (bukan ITS).</span>
+              <input id="rf-university" name="university" class="input-uppercase" type="text" required minlength="10" maxlength="160" placeholder="CONTOH: UNIVERSITAS GADJAH MADA" aria-describedby="rf-university-hint" data-error="rf-university-error">
+              <div id="rf-university-error" class="field-error">Tulis nama lengkap perguruan tinggi dengan HURUF KAPITAL tanpa singkatan.</div>
+            </div>
+
+            <div class="field">
+              <label for="rf-major">Jurusan / Program Studi<span class="req">*</span></label>
+              <span id="rf-major-hint" class="hint">Contoh: Teknik Industri, Teknik Elektro, Manajemen, Sistem Informasi.</span>
+              <input id="rf-major" name="major" type="text" required minlength="3" maxlength="140" aria-describedby="rf-major-hint" data-error="rf-major-error">
+              <div id="rf-major-error" class="field-error">Jurusan / Program Studi wajib diisi.</div>
+            </div>
+
+            <div class="form-section-title"><span class="step-num">2</span> Detail Penelitian &amp; Periode</div>
+            <div class="field">
+              <label for="rf-researchTitle">Judul Penelitian<span class="req">*</span></label>
+              <span id="rf-researchTitle-hint" class="hint">Tuliskan judul proposal / tugas akhir / skripsi secara lengkap.</span>
+              <input id="rf-researchTitle" name="researchTitle" type="text" required minlength="8" maxlength="300" aria-describedby="rf-researchTitle-hint" data-error="rf-researchTitle-error">
+              <div id="rf-researchTitle-error" class="field-error">Judul penelitian wajib diisi minimal 8 karakter.</div>
+            </div>
+
+            <div class="field">
+              <label for="rf-requiredData">Data yang Dibutuhkan<span class="req">*</span></label>
+              <span id="rf-requiredData-hint" class="hint">Sebutkan secara spesifik data, observasi, atau wawancara yang diperlukan dari PT INKA.</span>
+              <textarea id="rf-requiredData" name="requiredData" required minlength="10" maxlength="2000" aria-describedby="rf-requiredData-hint" data-error="rf-requiredData-error"></textarea>
+              <div id="rf-requiredData-error" class="field-error">Jelaskan data yang dibutuhkan minimal 10 karakter.</div>
+            </div>
+
+            <div class="grid2">
+              <div class="field">
+                <label for="rf-startDate">Tanggal Mulai Pelaksanaan<span class="req">*</span></label>
+                <input id="rf-startDate" name="startDate" type="date" required data-error="rf-startDate-error">
+                <div id="rf-startDate-error" class="field-error">Pilih tanggal mulai pelaksanaan.</div>
+              </div>
+              <div class="field">
+                <label for="rf-endDate">Tanggal Selesai Pelaksanaan<span class="req">*</span></label>
+                <input id="rf-endDate" name="endDate" type="date" required data-error="rf-endDate-error">
+                <div id="rf-endDate-error" class="field-error">Tanggal selesai tidak boleh lebih awal dari tanggal mulai.</div>
+              </div>
+            </div>
+
+            <div class="form-section-title"><span class="step-num">3</span> Unggah Berkas Persyaratan (PDF)</div>
+            <div class="grid2">
+              <div class="field file-box">
+                <label for="rf-proposal">Unggah Proposal Penelitian (PDF)<span class="req">*</span></label>
+                <span class="hint">Format PDF asli, maksimal <span class="js-max-pdf-mb">5</span> MB.</span>
+                <input id="rf-proposal" name="proposal" type="file" accept="application/pdf,.pdf" required data-error="rf-proposal-error">
+                <div id="rf-proposal-meta" class="file-meta" hidden></div>
+                <div id="rf-proposal-error" class="field-error">Unggah file Proposal berformat PDF valid.</div>
+              </div>
+              <div class="field file-box">
+                <label for="rf-letter">Unggah Surat Permohonan Kampus (PDF)<span class="req">*</span></label>
+                <span class="hint">Surat resmi dari fakultas/jurusan, maksimal <span class="js-max-pdf-mb">5</span> MB.</span>
+                <input id="rf-letter" name="letter" type="file" accept="application/pdf,.pdf" required data-error="rf-letter-error">
+                <div id="rf-letter-meta" class="file-meta" hidden></div>
+                <div id="rf-letter-error" class="field-error">Unggah file Surat Permohonan berformat PDF valid.</div>
+              </div>
+            </div>
+
+            <div class="alert">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <div class="alert-body">
+                <strong>Catatan Hemat Notifikasi</strong>
+                Setelah mengirim formulir, <strong>Kode Pengajuan Unik</strong> akan langsung tampil di layar. Catat/simpan kode tersebut untuk melacak status, mengirim revisi (bila diminta), dan mengunduh Surat Balasan Resmi.
+              </div>
+            </div>
+
+            <div class="between">
+              <span class="small muted">Seluruh kolom bertanda <span class="req">*</span> wajib diisi.</span>
+              <button type="submit" id="btn-submit-research">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                Kirim Pengajuan Penelitian
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Layar Sukses Setelah Submit -->
+        <div id="research-success-card" class="panel success-top" hidden>
+          <div class="alert alert-success" style="margin-bottom:14px">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <div class="alert-body">
+              <strong>Pengajuan Berhasil Dikirim! Kartu Bukti Otomatis Diunduh</strong>
+              Gambar kartu berisi <strong>Kode Pengajuan &amp; QR Cek Status</strong> otomatis tersimpan ke perangkat Anda (tanpa perlu kirim email).
+            </div>
+          </div>
+
+          <div class="code-showcase">
+            <div class="eyebrow">Kode Pengajuan Unik Anda</div>
+            <div id="success-code" class="big-code">PNL-2026-XXXXXX</div>
+            <p class="small muted" id="success-meta"></p>
+            <div class="receipt-preview-wrap" id="receipt-preview-wrap" hidden>
+              <img id="receipt-preview-img" class="receipt-preview" alt="Kartu Bukti Pengajuan Penelitian berisi Kode Pengajuan dan QR Cek Status">
+            </div>
+            <div class="action-row" style="justify-content:center;margin-top:14px">
+              <button type="button" id="btn-download-receipt" class="success">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Unduh Kartu Bukti (PNG)
+              </button>
+              <button type="button" id="btn-share-receipt" class="secondary" hidden>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                Simpan / Bagikan Gambar
+              </button>
+              <button type="button" id="btn-copy-code" class="secondary">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                Salin Kode
+              </button>
+              <button type="button" id="btn-track-submitted">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Cek Status Sekarang
+              </button>
+            </div>
+          </div>
+
+          <div class="between" style="margin-top:8px">
+            <span class="small muted">Jika unduhan otomatis tertahan browser, tekan tombol <strong>Unduh Kartu Bukti (PNG)</strong> atau screenshot gambar di atas.</span>
+            <button type="button" id="btn-new-submission" class="text-link">Buat pengajuan baru lainnya</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab: Cek Status & Unduh Surat -->
+      <section id="pub-tab-status" class="stack" hidden>
+        <div class="panel">
+          <span class="eyebrow">Pelacakan Pengajuan</span>
+          <h2>Cek Status &amp; Unduh Surat Balasan</h2>
+          <p class="muted small">Masukkan Kode Pengajuan dan email yang Anda gunakan saat mendaftar.</p>
+          <div id="status-error" class="alert alert-error" role="alert" hidden style="margin:12px 0"></div>
+          <form id="status-form" class="stack" style="margin-top:12px" novalidate>
+            <div class="grid2">
+              <div class="field">
+                <label for="st-code">Kode Pengajuan<span class="req">*</span></label>
+                <input id="st-code" name="code" class="input-uppercase mono" type="text" required placeholder="PNL-2026-XXXXXX" maxlength="30" data-error="st-code-error">
+                <div id="st-code-error" class="field-error">Masukkan Kode Pengajuan (contoh: PNL-2026-ABC234).</div>
+              </div>
+              <div class="field">
+                <label for="st-email">Email Terdaftar<span class="req">*</span></label>
+                <input id="st-email" name="email" type="email" required placeholder="nama@kampus.ac.id" maxlength="255" data-error="st-email-error">
+                <div id="st-email-error" class="field-error">Masukkan alamat email yang valid.</div>
+              </div>
+            </div>
+            <div class="action-row">
+              <button type="submit" id="btn-check-status">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Lihat Status Pengajuan
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="status-result" class="stack" hidden></div>
+      </section>
+
+      <!-- Tab: Fase 2 Placeholder (Arsitektur Modular Siap Pakai) -->
+      <section id="pub-tab-internship" class="stack" hidden>
+        <div class="phase2-banner stack">
+          <div class="between">
+            <div>
+              <span class="eyebrow">Fase 2 — Dalam Tahap Persiapan</span>
+              <h2>Pendaftaran Magang Mandiri / PKL / PSG &amp; Assessment Otomatis</h2>
+            </div>
+            <span class="badge purple">Skema Modular Siap</span>
+          </div>
+          <p class="muted">Struktur database, keamanan token sesi ujian, dan mekanisme rotasi mingguan otomatis (Paket A &amp; Paket B setiap Senin 00:00 WIB) telah disiapkan pada sistem ini dan akan diaktifkan setelah modul Penelitian (Fase 1) berjalan produksi.</p>
+          <div class="grid3">
+            <div class="kv-item">
+              <div class="k">Peserta</div>
+              <div class="v">Mahasiswa &amp; Siswa SMK</div>
+            </div>
+            <div class="kv-item">
+              <div class="k">Alur Assessment</div>
+              <div class="v">Langsung setelah submit form (sesi terkunci)</div>
+            </div>
+            <div class="kv-item">
+              <div class="k">Rotasi Paket</div>
+              <div class="v" id="phase2-preview-pkg">Otomatis Mingguan WIB (A / B)</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer-note">
+      <span class="js-brand-name">SIMAG INKA</span> — <span class="js-company-name">PT Industri Kereta Api (Persero)</span>. Seluruh waktu ditampilkan dalam WIB (Asia/Jakarta).
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. MENTOR UNIQUE LINK REVIEW & QR SIGN SHELL (?mentor=<token>)        -->
+  <!-- ===================================================================== -->
+  <div id="mentor-shell" hidden>
+    <header class="topbar">
+      <div class="brand-lockup">
+        <span class="header-logo"><img class="js-brand-logo" src="" alt="INKA"></span>
+        <div class="brand-text">
+          <strong class="js-brand-name">SIMAG INKA</strong>
+          <span>Persetujuan Mentor Divisi</span>
+        </div>
+      </div>
+      <span class="badge info">Tautan Khusus Mentor</span>
+    </header>
+    <main class="public-container" id="mentor-content">
+      <div class="panel"><p class="muted">Memuat berkas pengajuan penelitian…</p></div>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. PUBLIC QR VERIFICATION SHELL (?verify=<token>)                     -->
+  <!-- ===================================================================== -->
+  <div id="verify-shell" hidden>
+    <header class="topbar">
+      <div class="brand-lockup">
+        <span class="header-logo"><img class="js-brand-logo" src="" alt="INKA"></span>
+        <div class="brand-text">
+          <strong class="js-brand-name">SIMAG INKA</strong>
+          <span>Verifikasi TTD Elektronik</span>
+        </div>
+      </div>
+      <button type="button" id="btn-verify-home" class="secondary btn-sm">Ke Portal Utama</button>
+    </header>
+    <main class="public-container" id="verify-content">
+      <div class="panel"><p class="muted">Memverifikasi keaslian tanda tangan QR Code…</p></div>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 4. INTERNAL LOGIN SHELL                                               -->
+  <!-- ===================================================================== -->
+  <div id="login-shell" class="login-page" hidden>
+    <div class="login-wrap">
+      <section class="login-brand">
+        <img class="js-brand-logo" src="" alt="INKA">
+        <span class="eyebrow js-company-name">PT Industri Kereta Api (Persero)</span>
+        <h1 class="js-brand-name">SIMAG INKA</h1>
+        <p style="font-size:15px;font-weight:600;color:#e0f2fe;margin-bottom:6px">Dashboard Internal HCBP &amp; SM HCBP</p>
+        <p class="small">Kelola review pengajuan penelitian, penerbitan tautan persetujuan Mentor, pengesahan TTD QR Code SM HCBP secara mandiri dalam satu antrean, dan penerbitan surat balasan resmi.</p>
+      </section>
+      <section class="login-form">
+        <div class="between">
+          <span class="eyebrow">Akses Internal</span>
+          <button type="button" id="btn-back-public" class="text-link">Kembali ke Portal Publik</button>
+        </div>
+        <h2>Masuk ke Akun Internal</h2>
+        <p class="muted small">Gunakan email dan password akun Admin HCBP atau SM HCBP.</p>
+        <div id="login-error" class="alert alert-error" role="alert" hidden></div>
+        <form id="login-form" class="stack" novalidate>
+          <div class="field">
+            <label for="li-email">Email Internal</label>
+            <input id="li-email" name="email" type="email" required autocomplete="username" maxlength="255" data-error="li-email-error">
+            <div id="li-email-error" class="field-error">Masukkan alamat email yang valid.</div>
+          </div>
+          <div class="field">
+            <label for="li-password">Password</label>
+            <div class="password-control">
+              <input id="li-password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="current-password" data-error="li-password-error">
+              <button type="button" class="password-toggle" data-password-toggle="li-password" aria-label="Tampilkan password" aria-pressed="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg>
+              </button>
+            </div>
+            <div id="li-password-error" class="field-error">Password wajib 12–128 karakter.</div>
+          </div>
+          <button type="submit" id="btn-login-submit" class="btn-block">Masuk ke Dashboard</button>
+        </form>
+        <p class="subtle small" style="margin-top:8px">Login ini untuk <strong>Admin HCBP</strong> &amp; <strong>SM HCBP (ANDY HERMAWAN)</strong>. Mentor Divisi tidak perlu login — cukup buka tautan unik dari HCBP.</p>
+      </section>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 5. INTERNAL WORKSPACE SHELL (ADMIN HCBP & SM HCBP)                    -->
+  <!-- ===================================================================== -->
+  <div id="workspace-shell" class="workspace-shell" hidden>
+    <header class="topbar">
+      <div class="brand-lockup">
+        <span class="header-logo"><img class="js-brand-logo" src="" alt="INKA"></span>
+        <div class="brand-text">
+          <strong class="js-brand-name">SIMAG INKA</strong>
+          <span id="ws-role-subtitle">Dashboard Internal HCBP</span>
+        </div>
+      </div>
+      <div class="inline-nowrap">
+        <span id="ws-user-badge" class="badge info"></span>
+        <button type="button" id="btn-ws-refresh" class="secondary btn-sm" aria-label="Muat ulang data" title="Muat ulang data">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+        <button type="button" id="btn-ws-password" class="secondary btn-sm" title="Ubah password" aria-label="Ubah password">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </button>
+        <button type="button" id="btn-ws-logout" class="danger btn-sm" aria-label="Keluar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace-body">
+      <div class="between" style="margin-bottom:14px">
+        <div>
+          <span class="eyebrow">Fase 1 — Pengelolaan Penelitian</span>
+          <h1 id="ws-heading">Daftar Pengajuan Penelitian</h1>
+          <p class="muted small" id="ws-subheading">Seluruh waktu dalam WIB (Asia/Jakarta). Kuota email dijaga ketat.</p>
+        </div>
+        <div class="action-row">
+          <span id="ws-mail-quota" class="badge good" hidden></span>
+          <button type="button" id="btn-export-csv" class="secondary btn-sm" hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Ekspor CSV
+          </button>
+        </div>
+      </div>
+
+      <nav class="ws-tabs" id="ws-tabs" aria-label="Menu dashboard internal">
+        <button type="button" data-ws-tab="research" aria-pressed="true">Pengajuan Penelitian</button>
+        <button type="button" data-ws-tab="settings" data-admin-only hidden aria-pressed="false">Akun &amp; Pengaturan</button>
+      </nav>
+
+      <!-- Workspace Tab: Research Queue -->
+      <section id="ws-tab-research">
+        <div id="ws-kpi-grid" class="kpi-grid"></div>
+        <div class="filter-bar">
+          <div class="field">
+            <label for="ws-search">Pencarian</label>
+            <input id="ws-search" type="search" placeholder="Kode, nama, NIM, universitas, judul, mentor…">
+          </div>
+          <div class="field">
+            <label for="ws-status-filter">Status</label>
+            <select id="ws-status-filter">
+              <option value="">Semua status</option>
+              <option value="submitted">Menunggu Review HCBP</option>
+              <option value="revision_required">Perlu Revisi</option>
+              <option value="waiting_mentor">Menunggu TTD Mentor</option>
+              <option value="waiting_sm">Menunggu TTD SM HCBP</option>
+              <option value="approved_sm">Siap Terbit Surat Final</option>
+              <option value="completed">Selesai</option>
+              <option value="rejected">Ditolak</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ws-division-filter">Divisi</label>
+            <select id="ws-division-filter"><option value="">Semua divisi</option></select>
+          </div>
+          <button type="button" id="btn-ws-reset-filter" class="secondary">Reset</button>
+        </div>
+        <div id="ws-table-container"></div>
+      </section>
+
+      <!-- Workspace Tab: Accounts & Settings (Admin only) -->
+      <section id="ws-tab-settings" class="stack" hidden></section>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. NATIVE DIALOG DRAWER (Detail & Aksi)                               -->
+  <!-- ===================================================================== -->
+  <dialog id="modal" class="drawer" closedby="any" aria-labelledby="modal-title">
+    <header>
+      <div style="min-width:0">
+        <div class="inline">
+          <h1 id="modal-title" style="font-size:18px;margin:0">Detail Pengajuan</h1>
+          <span id="modal-badge" class="badge" hidden></span>
+        </div>
+        <p id="modal-subtitle" class="muted small" style="margin:3px 0 0"></p>
+      </div>
+      <button type="button" id="close-modal" class="modal-close" aria-label="Tutup panel">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </header>
+    <div id="modal-body" class="modal-body"></div>
+  </dialog>
+
+  <script src="./config.js"></script>
+  <script src="./logo.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
