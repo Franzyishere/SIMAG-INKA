@@ -67,6 +67,8 @@ let activeExam = null;
 let examSubtest = 1; // 1 | 2 | 3
 let examTimerHandle = null;
 let examSubmitting = false;
+let draftSaveInFlight = false;
+let draftSaveQueued = false;
 
 const ATTEMPT_STORAGE_KEY = 'simag-portal-active-attempt';
 const DEFAULT_INTERN_DIVISIONS = [
@@ -998,18 +1000,43 @@ async function loadPhase2Overview() {
   } catch (_) {}
 }
 
+function isValidAttemptToken(tok) {
+  return /^[a-f0-9]{64}$/i.test(String(tok || ''));
+}
+function mergeExamAnswers(serverDraft, localDraft) {
+  return {
+    subtes1: Object.assign({}, serverDraft?.subtes1 || {}, localDraft?.subtes1 || {}),
+    disc: Object.assign({}, serverDraft?.disc || {}, localDraft?.disc || {}),
+    subtes3: Object.assign({}, serverDraft?.subtes3 || {}, localDraft?.subtes3 || {})
+  };
+}
 function getStoredAttempt() {
   try {
     const raw = localStorage.getItem(ATTEMPT_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed && parsed.token ? parsed : null;
+    if (!parsed || !isValidAttemptToken(parsed.token)) {
+      localStorage.removeItem(ATTEMPT_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
   } catch (_) { return null; }
 }
-function saveStoredAttempt(token, code) {
+function saveStoredAttempt(token, code, answers, subtest) {
+  if (!isValidAttemptToken(token)) return;
   try {
-    localStorage.setItem(ATTEMPT_STORAGE_KEY, JSON.stringify({ token, code, savedAt: Date.now() }));
+    localStorage.setItem(ATTEMPT_STORAGE_KEY, JSON.stringify({
+      token,
+      code: String(code || ''),
+      subtest: [1, 2, 3].includes(Number(subtest)) ? Number(subtest) : 1,
+      answers: answers && typeof answers === 'object' ? answers : { subtes1: {}, disc: {}, subtes3: {} },
+      savedAt: Date.now()
+    }));
   } catch (_) {}
+}
+function updateStoredExamLocal() {
+  if (!activeExam || !isValidAttemptToken(activeExam.token)) return;
+  saveStoredAttempt(activeExam.token, activeExam.code, activeExam.answers, examSubtest);
 }
 function clearStoredAttempt() {
   try { localStorage.removeItem(ATTEMPT_STORAGE_KEY); } catch (_) {}
@@ -1328,7 +1355,26 @@ function bindInternshipForm(isSmk) {
 // =============================================================================
 // 1B. ASSESSMENT RUNNER (3 SUBTES, 90 MENIT, AUTO-SAVE & AUTO-SUBMIT)
 // =============================================================================
-function startAssessmentSession(payload) {
+function startAssessmentSession(payload, restoreSubtest) {
+  if (payload && payload.skippedAssessment && payload.result) {
+    clearStoredAttempt();
+    showShell('assessment-shell');
+    $('exam-title').textContent = `Mode Testing QA — ${payload.lockedLevel === 'smk' ? 'SMK / PSG' : 'D3/D4/S1 / PKL'}`;
+    $('exam-meta').textContent = `${payload.code || ''} • Paket ${payload.lockedPackage || ''} (Asesmen Dilewati)`;
+    renderAssessmentDoneScreen(payload.result);
+    return;
+  }
+  const q = payload && payload.questions;
+  const hasQuestions = !!(q && Array.isArray(q.subtes1) && Array.isArray(q.disc) && Array.isArray(q.subtes3) && (q.subtes1.length + q.disc.length + q.subtes3.length) > 0);
+  if (!payload || !isValidAttemptToken(payload.attemptToken) || !hasQuestions) {
+    clearStoredAttempt();
+    showShell('public-shell');
+    switchPubTab('internship');
+    notify('Sesi asesmen tidak valid atau soal gagal dimuat. Silakan muat ulang halaman (Ctrl+Shift+R) atau cek status kode Anda.', 'error');
+    return;
+  }
+  const stored = getStoredAttempt();
+  const localForSame = (stored && stored.token === payload.attemptToken) ? stored : null;
   const serverOffset = (payload.serverNow || Date.now()) - Date.now();
   activeExam = {
     token: payload.attemptToken,
@@ -1337,15 +1383,13 @@ function startAssessmentSession(payload) {
     packageCode: payload.lockedPackage,
     expiresAt: Number(payload.expiresAt || Date.now() + 90 * 60000),
     serverOffset,
-    questions: payload.questions,
-    answers: {
-      subtes1: Object.assign({}, payload.draftAnswers?.subtes1 || {}),
-      disc: Object.assign({}, payload.draftAnswers?.disc || {}),
-      subtes3: Object.assign({}, payload.draftAnswers?.subtes3 || {})
-    }
+    questions: q,
+    answers: mergeExamAnswers(payload.draftAnswers, localForSame ? localForSame.answers : null)
   };
-  examSubtest = 1;
+  const desiredSub = Number(restoreSubtest || (localForSame && localForSame.subtest) || 1);
+  examSubtest = [1, 2, 3].includes(desiredSub) ? desiredSub : 1;
   examSubmitting = false;
+  updateStoredExamLocal();
   showShell('assessment-shell');
   $('exam-title').textContent = `Asesmen ${activeExam.level === 'smk' ? 'SMK / PSG' : 'D3/D4/S1 / PKL'} — ${BRAND.companyShort}`;
   $('exam-meta').textContent = `${activeExam.code} • Paket ${activeExam.packageCode}`;
@@ -1354,22 +1398,37 @@ function startAssessmentSession(payload) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-async function resumeAssessment(token) {
+async function resumeAssessment(token, silentFallback) {
+  if (!isValidAttemptToken(token)) {
+    clearStoredAttempt();
+    if (!silentFallback) notify('Token sesi asesmen tidak valid.', 'error');
+    showShell('public-shell');
+    switchPubTab(silentFallback ? 'research' : 'internship');
+    return;
+  }
+  const storedBefore = getStoredAttempt();
+  const localForToken = (storedBefore && storedBefore.token === token) ? storedBefore : null;
   try {
     const res = await rpc('resumeAssessmentPublic', { attemptToken: token }, 'Memulihkan sesi asesmen…');
     if (res.alreadySubmitted) {
       clearStoredAttempt();
       showShell('assessment-shell');
+      $('exam-title').textContent = `Asesmen ${(res.result && res.result.level) === 'smk' ? 'SMK / PSG' : 'D3/D4/S1 / PKL'} — ${BRAND.companyShort}`;
+      $('exam-meta').textContent = `${(res.result && res.result.code) || ''} • Paket ${(res.result && res.result.lockedPackage) || '-'}`;
       renderAssessmentDoneScreen(res.result);
       return;
     }
     res.attemptToken = token;
-    startAssessmentSession(res);
+    if (localForToken && localForToken.answers) {
+      res.draftAnswers = mergeExamAnswers(res.draftAnswers, localForToken.answers);
+    }
+    startAssessmentSession(res, localForToken ? localForToken.subtest : 1);
     notify('Sesi asesmen dipulihkan.');
   } catch (err) {
     clearStoredAttempt();
+    showShell('public-shell');
+    switchPubTab(silentFallback ? 'research' : 'internship');
     notify(err.message, 'error');
-    renderInternshipTab();
   }
 }
 
@@ -1468,8 +1527,9 @@ function renderAssessmentContent() {
 
   host.querySelectorAll('[data-exam-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
-      saveAssessmentDraft(true);
       examSubtest = Number(btn.dataset.examTab);
+      updateStoredExamLocal();
+      saveAssessmentDraft(true);
       renderAssessmentContent();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -1480,6 +1540,7 @@ function renderAssessmentContent() {
       const grp = inp.dataset.mcqGroup;
       const qid = inp.dataset.qid;
       activeExam.answers[grp][qid] = Number(inp.value);
+      updateStoredExamLocal();
       updateStepperLabels();
     });
   });
@@ -1511,19 +1572,22 @@ function renderAssessmentContent() {
         });
         card.classList.toggle('complete', cur.m != null && cur.l != null && cur.m !== cur.l);
       }
+      updateStoredExamLocal();
       updateStepperLabels();
     });
   });
 
   if ($('btn-exam-prev')) $('btn-exam-prev').addEventListener('click', () => {
-    saveAssessmentDraft(true);
     examSubtest--;
+    updateStoredExamLocal();
+    saveAssessmentDraft(true);
     renderAssessmentContent();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   if ($('btn-exam-next')) $('btn-exam-next').addEventListener('click', () => {
-    saveAssessmentDraft(true);
     examSubtest++;
+    updateStoredExamLocal();
+    saveAssessmentDraft(true);
     renderAssessmentContent();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
@@ -1568,14 +1632,40 @@ function renderDiscCardHtml(q) {
 
 async function saveAssessmentDraft(silent) {
   if (!activeExam || examSubmitting) return;
+  updateStoredExamLocal();
+  if (!isValidAttemptToken(activeExam.token)) {
+    if (!silent) notify('Token sesi tidak valid. Silakan muat ulang halaman.', 'error');
+    return;
+  }
+  if (draftSaveInFlight) {
+    draftSaveQueued = true;
+    return;
+  }
+  draftSaveInFlight = true;
   try {
     const res = await rpc('saveAssessmentDraftPublic', {
       attemptToken: activeExam.token,
       answers: activeExam.answers
     }, silent ? '' : 'Menyimpan draft…');
-    if (res && res.saved && !silent) notify('Draft jawaban tersimpan.');
-  } catch (_) {
-    if (!silent) notify('Gagal menyimpan draft, pastikan koneksi stabil.', 'error');
+    if (res && res.alreadySubmitted) {
+      resumeAssessment(activeExam.token);
+      return;
+    }
+    if (res && res.expired) {
+      submitAssessmentFinal(true);
+      return;
+    }
+    if (res && res.saved && !silent) notify('Draft jawaban tersimpan ke server & perangkat ini.');
+  } catch (err) {
+    if (!silent) {
+      notify('Gagal simpan ke server: ' + (err && err.message ? err.message : 'koneksi bermasalah') + ' (jawaban tetap aman di perangkat ini).', 'error');
+    }
+  } finally {
+    draftSaveInFlight = false;
+    if (draftSaveQueued && activeExam && !examSubmitting) {
+      draftSaveQueued = false;
+      saveAssessmentDraft(true);
+    }
   }
 }
 
@@ -3251,14 +3341,19 @@ function bindGlobalEvents() {
     if (sessionToken) loadDashboard();
     else showShell('login-shell');
   } else {
-    showShell('public-shell');
-    if (BOOT.initialMode === 'status') {
-      switchPubTab('status');
-      if (BOOT.initialCode) $('st-code').value = BOOT.initialCode;
-    } else if (BOOT.initialMode === 'internship') {
-      switchPubTab('internship');
+    const activeStored = getStoredAttempt();
+    if (activeStored && isValidAttemptToken(activeStored.token) && BOOT.initialMode !== 'status') {
+      resumeAssessment(activeStored.token, true);
     } else {
-      switchPubTab('research');
+      showShell('public-shell');
+      if (BOOT.initialMode === 'status') {
+        switchPubTab('status');
+        if (BOOT.initialCode) $('st-code').value = BOOT.initialCode;
+      } else if (BOOT.initialMode === 'internship') {
+        switchPubTab('internship');
+      } else {
+        switchPubTab('research');
+      }
     }
   }
 })();
