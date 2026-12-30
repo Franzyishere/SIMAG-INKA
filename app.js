@@ -1295,6 +1295,15 @@ function bindInternshipForm(isSmk) {
       }
 
       const res = await rpc('submitInternshipPublic', payload, 'Mengunggah berkas & menyiapkan asesmen…');
+      if (res.skippedAssessment && res.result) {
+        clearStoredAttempt();
+        showShell('assessment-shell');
+        $('exam-title').textContent = `Mode Testing QA — ${res.lockedLevel === 'smk' ? 'SMK / PSG' : 'D3/D4/S1 / PKL'}`;
+        $('exam-meta').textContent = `${res.code} • Paket ${res.lockedPackage} (Asesmen Dilewati)`;
+        renderAssessmentDoneScreen(res.result);
+        notify('Mode Testing QA: Asesmen dilewati otomatis & Kartu Bukti (PNG) diunduh.');
+        return;
+      }
       saveStoredAttempt(res.attemptToken, res.code);
       // Auto-download Kartu Bukti Pendaftaran Magang (PNG) ke perangkat peserta
       generateReceiptCardPng(buildInternshipReceiptInfo(res.application, {
