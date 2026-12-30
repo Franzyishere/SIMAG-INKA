@@ -1273,3 +1273,108 @@ details.disc-recap summary {
   display: flex;
   align-items: center;
 }
+
+/* === Polish Workspace Topbar & Mobile Akses Internal === */
+.ws-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ws-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ws-action-btns button {
+  white-space: nowrap;
+}
+.ws-user-badge {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .ws-topbar {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: max(10px, env(safe-area-inset-top, 0px)) 12px 10px;
+  }
+  .ws-topbar .brand-lockup {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ws-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .ws-user-badge {
+    max-width: 100%;
+    justify-content: center;
+  }
+  .ws-action-btns {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .ws-action-btns button {
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 12.5px;
+    justify-content: center;
+    gap: 5px;
+  }
+}
+@media (max-width: 640px) {
+  .login-page {
+    padding: 12px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+    align-content: start;
+  }
+  .login-brand {
+    padding: 20px 18px;
+  }
+  .login-brand img {
+    width: 118px;
+    margin-bottom: 10px;
+  }
+  .login-brand h1 {
+    font-size: 22px;
+    margin: 4px 0 6px;
+  }
+  .login-brand p.small {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .login-form {
+    padding: 20px 18px;
+    gap: 8px;
+  }
+  .login-form h2 {
+    font-size: 20px;
+    margin: 2px 0;
+  }
+}
+@media (max-width: 520px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kpi-card {
+    padding: 10px 12px;
+    border-radius: 12px;
+  }
+  .kpi-card .kpi-val {
+    font-size: 20px;
+  }
+  .ws-tabs {
+    gap: 6px;
+  }
+  .ws-tabs button {
+    font-size: 13px;
+    padding: 10px 12px;
+  }
+}

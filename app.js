@@ -962,12 +962,32 @@ function renderSignatureCardsHtml(app) {
 // =============================================================================
 // SHELL ROUTING
 // =============================================================================
+const UI_STATE_STORAGE_KEY = 'simag-portal-ui-state';
+function saveUiState(shell) {
+  if (!['public-shell', 'login-shell', 'workspace-shell'].includes(shell)) return;
+  try {
+    sessionStorage.setItem(UI_STATE_STORAGE_KEY, JSON.stringify({
+      shell,
+      pubTab: currentPubTab,
+      wsTab: currentWsTab
+    }));
+  } catch (_) {}
+}
+function getUiState() {
+  try {
+    const raw = sessionStorage.getItem(UI_STATE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (_) { return null; }
+}
 function showShell(shellId) {
   if (shellId !== 'assessment-shell') stopExamTimer();
   ['public-shell', 'mentor-shell', 'verify-shell', 'assessment-shell', 'login-shell', 'workspace-shell'].forEach(id => {
     const el = $(id);
     if (el) el.hidden = id !== shellId;
   });
+  saveUiState(shellId);
 }
 function applyBranding() {
   document.title = `${BRAND.portalSubtitle} | ${BRAND.brandName}`;
@@ -987,6 +1007,7 @@ function switchPubTab(tab) {
   $('pub-tab-research').hidden = tab !== 'research';
   $('pub-tab-status').hidden = tab !== 'status';
   $('pub-tab-internship').hidden = tab !== 'internship';
+  if (!$('public-shell').hidden) saveUiState('public-shell');
   if (tab === 'internship') loadPhase2Overview();
 }
 async function loadPhase2Overview() {
@@ -2428,6 +2449,21 @@ function switchWsTab(tab) {
   $('ws-tab-research').hidden = tab !== 'research';
   if ($('ws-tab-internships')) $('ws-tab-internships').hidden = tab !== 'internships';
   $('ws-tab-settings').hidden = tab !== 'settings';
+
+  const isAdmin = dashboardState && dashboardState.user && dashboardState.user.role === 'admin';
+  if ($('ws-eyebrow')) {
+    $('ws-eyebrow').textContent =
+      tab === 'internships' ? 'Fase 2 — Pengelolaan Magang' :
+      tab === 'settings' ? 'Konfigurasi Sistem' : 'Fase 1 — Pengelolaan Penelitian';
+  }
+  if ($('ws-heading')) {
+    $('ws-heading').textContent =
+      tab === 'internships' ? 'Pendaftaran Magang & Asesmen' :
+      tab === 'settings' ? 'Akun Internal & Pengaturan' :
+      (isAdmin ? 'Daftar Pengajuan Penelitian' : 'Antrean Pengesahan TTD SM HCBP');
+  }
+  if ($('btn-export-csv')) $('btn-export-csv').hidden = !(isAdmin && tab === 'research');
+  if (!$('workspace-shell').hidden) saveUiState('workspace-shell');
 }
 
 function renderKpis() {
@@ -2933,11 +2969,8 @@ function openInternshipDrawer(appId) {
           </div>`;
         }).join('')}
       </div>
-      <details class="disc-recap"><summary>Lihat Rekap Mentah 24 Nomor M/L</summary>
-        <div class="kv-grid">${Object.keys(d.raw || {}).sort().map(qid => {
-          const r = d.raw[qid];
-          return `<div class="kv-item"><div class="k">${esc(qid)}</div><div class="v mono small">M: ${r.mTrait || '-'} (${r.m != null ? r.m + 1 : '-'}) • L: ${r.lTrait || '-'} (${r.l != null ? r.l + 1 : '-'})</div></div>`;
-        }).join('')}</div>
+      <details class="disc-recap" id="int-disc-details"><summary>Lihat Rekap Mentah 24 Nomor M/L</summary>
+        <div id="int-disc-raw-body" class="small muted">Klik untuk memuat rekap 24 nomor…</div>
       </details>
     </div>` : '';
 
@@ -3010,6 +3043,43 @@ function openInternshipDrawer(appId) {
       ${renderTimelineHtml(app.timeline)}
     </div>
   `;
+
+  const discDetails = $('int-disc-details');
+  if (discDetails && d) {
+    const renderRawGrid = rawMap => {
+      const target = $('int-disc-raw-body');
+      if (!target) return;
+      const keys = Object.keys(rawMap || {}).sort();
+      if (!keys.length) {
+        target.className = 'small muted';
+        target.textContent = 'Belum ada data jawaban DISC tersimpan.';
+        return;
+      }
+      target.className = 'kv-grid';
+      target.innerHTML = keys.map(qid => {
+        const r = rawMap[qid];
+        return `<div class="kv-item"><div class="k">${esc(qid)}</div><div class="v mono small">M: ${esc(r.mTrait || '-')} (${r.m != null ? r.m + 1 : '-'}) • L: ${esc(r.lTrait || '-')} (${r.l != null ? r.l + 1 : '-'})</div></div>`;
+      }).join('');
+    };
+    let discLoading = false;
+    discDetails.addEventListener('toggle', async () => {
+      if (!discDetails.open) return;
+      if (d.raw) { renderRawGrid(d.raw); return; }
+      if (discLoading) return;
+      discLoading = true;
+      const target = $('int-disc-raw-body');
+      if (target) target.textContent = 'Memuat rekap 24 nomor…';
+      try {
+        const res = await rpc('getInternshipDiscDetail', { id: app.id }, '');
+        d.raw = (res && res.discRaw) ? res.discRaw : {};
+        renderRawGrid(d.raw);
+      } catch (err) {
+        if (target) target.textContent = 'Gagal memuat rekap: ' + err.message;
+      } finally {
+        discLoading = false;
+      }
+    });
+  }
 
   $('modal-body').querySelectorAll('[data-int-file]').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -3256,6 +3326,7 @@ function bindGlobalEvents() {
     sessionToken = '';
     dashboardState = null;
     smAutoFilterApplied = false;
+    currentWsTab = 'research';
     try { sessionStorage.removeItem('simag-portal-session'); } catch (_) {}
     showShell('public-shell');
     notify('Anda telah keluar dari akun internal.', 'info');
@@ -3345,15 +3416,25 @@ function bindGlobalEvents() {
     const activeStored = getStoredAttempt();
     if (activeStored && isValidAttemptToken(activeStored.token) && BOOT.initialMode !== 'status') {
       resumeAssessment(activeStored.token, true);
-    } else {
+    } else if (BOOT.initialMode === 'status') {
       showShell('public-shell');
-      if (BOOT.initialMode === 'status') {
-        switchPubTab('status');
-        if (BOOT.initialCode) $('st-code').value = BOOT.initialCode;
-      } else if (BOOT.initialMode === 'internship') {
-        switchPubTab('internship');
+      switchPubTab('status');
+      if (BOOT.initialCode) $('st-code').value = BOOT.initialCode;
+    } else if (BOOT.initialMode === 'internship') {
+      showShell('public-shell');
+      switchPubTab('internship');
+    } else {
+      const uiState = getUiState();
+      if (uiState && uiState.shell === 'workspace-shell' && sessionToken) {
+        currentWsTab = ['research', 'internships', 'settings'].includes(uiState.wsTab) ? uiState.wsTab : 'research';
+        loadDashboard();
+      } else if (uiState && uiState.shell === 'login-shell') {
+        if (sessionToken) loadDashboard();
+        else showShell('login-shell');
       } else {
-        switchPubTab('research');
+        showShell('public-shell');
+        const restoredPub = (uiState && ['research', 'status', 'internship'].includes(uiState.pubTab)) ? uiState.pubTab : 'research';
+        switchPubTab(restoredPub);
       }
     }
   }
