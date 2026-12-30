@@ -3319,9 +3319,8 @@ function bindGlobalEvents() {
   document.querySelectorAll('[data-ws-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchWsTab(btn.dataset.wsTab));
   });
-  $('btn-ws-refresh').addEventListener('click', loadDashboard);
-  $('btn-ws-password').addEventListener('click', openChangePasswordDialog);
-  $('btn-ws-logout').addEventListener('click', async () => {
+  $('btn-ws-password')?.addEventListener('click', openChangePasswordDialog);
+  $('btn-ws-logout')?.addEventListener('click', async () => {
     try { await rpc('logout', {}, 'Keluar…'); } catch (_) {}
     sessionToken = '';
     dashboardState = null;
