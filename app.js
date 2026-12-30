@@ -358,6 +358,9 @@ async function generateReceiptCardPng(info) {
     textStartX = pad + 52 + lw + 58;
   }
 
+  const isIntern = info.kind === 'internship' || String(info.code || '').toUpperCase().startsWith('MAG-');
+  const levelLabel = info.levelLabel || (info.level === 'smk' ? 'SMK / PSG' : 'Mahasiswa / PKL');
+
   ctx.fillStyle = '#7dd3fc';
   ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
   ctx.fillText(String(BRAND.companyShort || 'PT INKA (Persero)').toUpperCase(), textStartX, pad + 92);
@@ -366,10 +369,13 @@ async function generateReceiptCardPng(info) {
   ctx.fillText(BRAND.brandName || 'SIMAG INKA', textStartX, pad + 134);
   ctx.fillStyle = '#dbeafe';
   ctx.font = '500 21px "Segoe UI", Arial, sans-serif';
-  ctx.fillText('Kartu Bukti Pengajuan Penelitian', pad + 54, pad + 206);
+  ctx.fillText(isIntern ? `Kartu Bukti Pendaftaran Magang (${levelLabel})` : 'Kartu Bukti Pengajuan Penelitian', pad + 54, pad + 206);
 
   // Badge status
   const badgeY = pad + 276;
+  const badgeText = isIntern
+    ? (info.assessmentDone ? 'ASESMEN SELESAI' : 'PENDAFTARAN DITERIMA')
+    : 'PENGAJUAN DITERIMA';
   roundRectPath(ctx, pad + 54, badgeY, 310, 48, 24);
   ctx.fillStyle = '#e1f8ec';
   ctx.fill();
@@ -378,7 +384,7 @@ async function generateReceiptCardPng(info) {
   ctx.stroke();
   ctx.fillStyle = '#065f46';
   ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
-  ctx.fillText('PENGAJUAN DITERIMA', pad + 88, badgeY + 31);
+  ctx.fillText(badgeText, pad + 88, badgeY + 31);
 
   // Kotak Kode Pengajuan besar
   const codeBoxY = badgeY + 76;
@@ -395,13 +401,13 @@ async function generateReceiptCardPng(info) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#1555d1';
   ctx.font = '700 21px "Segoe UI", Arial, sans-serif';
-  ctx.fillText('KODE PENGAJUAN UNIK (SIMPAN UNTUK CEK STATUS)', W / 2, codeBoxY + 46);
+  ctx.fillText(isIntern ? 'KODE PENDAFTARAN MAGANG (SIMPAN UNTUK CEK STATUS)' : 'KODE PENGAJUAN UNIK (SIMPAN UNTUK CEK STATUS)', W / 2, codeBoxY + 46);
   ctx.fillStyle = '#0c335b';
   ctx.font = '800 66px Consolas, "Courier New", monospace';
   ctx.fillText(String(info.code || '-'), W / 2, codeBoxY + 122);
   ctx.fillStyle = '#475569';
   ctx.font = '500 20px "Segoe UI", Arial, sans-serif';
-  ctx.fillText('Waktu Submit: ' + String(info.createdAtWib || '-'), W / 2, codeBoxY + 156);
+  ctx.fillText((isIntern ? (info.assessmentDone ? 'Selesai Asesmen: ' : 'Waktu Daftar: ') : 'Waktu Submit: ') + String(info.createdAtWib || '-'), W / 2, codeBoxY + 156);
   ctx.textAlign = 'left';
 
   // Detail Pengajuan
@@ -421,10 +427,19 @@ async function generateReceiptCardPng(info) {
     curY += 16;
   };
 
-  drawField('Nama Mahasiswa & NIM', `${info.fullName || '-'}${info.nim ? ' (' + info.nim + ')' : ''}`, 1);
-  drawField('Email Terdaftar', info.email || '-', 1);
-  drawField('Universitas / Perguruan Tinggi', info.university || '-', 2);
-  drawField('Judul Penelitian', info.researchTitle || '-', 2);
+  if (isIntern) {
+    const idLabel = info.level === 'smk' ? 'NIS' : 'NIM';
+    const idVal = info.level === 'smk' ? (info.nis || info.idNumber || '') : (info.nim || info.idNumber || '');
+    drawField(`Nama Peserta & ${idLabel}`, `${info.fullName || '-'}${idVal ? ' (' + idVal + ')' : ''}`, 1);
+    drawField('Email Terdaftar', info.email || '-', 1);
+    drawField(info.level === 'smk' ? 'Asal Sekolah' : 'Perguruan Tinggi', info.institution || info.university || '-', 2);
+    drawField('Divisi Harapan & Lokasi', `${info.preferredDivision || '-'} • ${info.placement || '-'}`, 2);
+  } else {
+    drawField('Nama Mahasiswa & NIM', `${info.fullName || '-'}${info.nim ? ' (' + info.nim + ')' : ''}`, 1);
+    drawField('Email Terdaftar', info.email || '-', 1);
+    drawField('Universitas / Perguruan Tinggi', info.university || '-', 2);
+    drawField('Judul Penelitian', info.researchTitle || '-', 2);
+  }
 
   // Garis pemisah QR
   const qrBlockY = Math.max(curY + 10, H - pad - 310);
@@ -466,10 +481,14 @@ async function generateReceiptCardPng(info) {
   const instrW = W - pad - 54 - instrX;
   ctx.fillStyle = '#0c335b';
   ctx.font = '700 24px "Segoe UI", Arial, sans-serif';
-  ctx.fillText('Cara Cek Status & Unduh Surat', instrX, qrY + 38);
+  ctx.fillText(isIntern ? 'Cara Cek Status Seleksi Magang' : 'Cara Cek Status & Unduh Surat', instrX, qrY + 38);
   ctx.fillStyle = '#334155';
   ctx.font = '500 20px "Segoe UI", Arial, sans-serif';
-  const steps = [
+  const steps = isIntern ? [
+    '1. Pindai QR Code di samping atau buka menu Cek Status.',
+    '2. Masukkan Kode Pendaftaran & Email terdaftar Anda.',
+    '3. Pengumuman seleksi 2 minggu setelah penutupan.'
+  ] : [
     '1. Pindai QR Code di samping atau buka menu Cek Status.',
     '2. Masukkan Kode Pengajuan & Email terdaftar Anda.',
     '3. Simpan gambar ini sebagai bukti pengajuan resmi.'
@@ -487,10 +506,32 @@ async function generateReceiptCardPng(info) {
   ctx.font = '500 18px "Segoe UI", Arial, sans-serif';
   ctx.fillText(`${BRAND.brandName} — ${BRAND.companyName} • Seluruh waktu dalam WIB`, W / 2, H - pad - 30);
 
-  const fileName = `Bukti_Pengajuan_${String(info.code || 'SIMAG').replace(/[^A-Z0-9-]/gi, '_')}.png`;
+  const safePrefix = isIntern ? 'Bukti_Magang_' : 'Bukti_Pengajuan_';
+  const fileName = `${safePrefix}${String(info.code || 'SIMAG').replace(/[^A-Z0-9-]/gi, '_')}.png`;
   const dataUrl = canvas.toDataURL('image/png');
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
   return { dataUrl, blob, fileName };
+}
+
+function buildInternshipReceiptInfo(app, extra) {
+  const a = app || {};
+  const x = extra || {};
+  return {
+    kind: 'internship',
+    code: x.code || a.code || '',
+    level: x.level || a.level || 'mahasiswa',
+    levelLabel: a.levelLabel || ((x.level || a.level) === 'smk' ? 'SMK / PSG' : 'Mahasiswa / PKL'),
+    fullName: a.fullName || '',
+    nis: a.nis || '',
+    nim: a.nim || '',
+    email: a.email || '',
+    institution: a.institution || '',
+    preferredDivision: a.preferredDivision || '',
+    placement: a.placement || '',
+    assessmentDone: !!x.assessmentDone,
+    createdAtWib: x.submittedAtWib || a.createdAtWib || '',
+    statusUrl: x.statusUrl || (currentBaseUrl() + '?mode=status&code=' + encodeURIComponent(x.code || a.code || ''))
+  };
 }
 
 // =============================================================================
@@ -1255,6 +1296,18 @@ function bindInternshipForm(isSmk) {
 
       const res = await rpc('submitInternshipPublic', payload, 'Mengunggah berkas & menyiapkan asesmen…');
       saveStoredAttempt(res.attemptToken, res.code);
+      // Auto-download Kartu Bukti Pendaftaran Magang (PNG) ke perangkat peserta
+      generateReceiptCardPng(buildInternshipReceiptInfo(res.application, {
+        code: res.code,
+        level: res.lockedLevel,
+        statusUrl: res.statusUrl,
+        assessmentDone: false
+      })).then(asset => {
+        if (asset && asset.blob) triggerBlobDownload(asset.blob, asset.fileName);
+        notify(`Kode pendaftaran ${res.code} & Kartu Bukti (PNG) otomatis diunduh.`);
+      }).catch(() => {
+        notify(`Pendaftaran diterima! Kode Anda: ${res.code}`);
+      });
       startAssessmentSession(res);
     } catch (err) {
       showAlert($('intern-global-error'), err.message);
@@ -1554,19 +1607,63 @@ function renderAssessmentDoneScreen(res) {
       <div class="eyebrow">Kode Pendaftaran Magang Anda</div>
       <div class="big-code">${esc(res.code)}</div>
       <p class="small muted">Selesai pada ${esc(res.submittedAtWib || '-')} • Paket ${esc(res.lockedPackage || '-')}</p>
+      <div class="receipt-preview-wrap" id="done-receipt-wrap" hidden>
+        <img id="done-receipt-img" class="receipt-preview" alt="Kartu Bukti Pendaftaran Magang berisi Kode Pendaftaran dan QR Cek Status">
+      </div>
       <div class="action-row" style="justify-content:center;margin-top:14px">
+        <button type="button" id="btn-done-download-receipt" class="success">${ICONS.download}Unduh Kartu Bukti (PNG)</button>
+        <button type="button" id="btn-done-share-receipt" class="secondary" hidden>Simpan / Bagikan Gambar</button>
         <button type="button" id="btn-done-copy-code" class="secondary">Salin Kode</button>
         <button type="button" id="btn-done-home">Kembali ke Portal Utama</button>
       </div>
     </div>
     <p class="small muted" style="text-align:center">Ada pertanyaan? Hubungi WhatsApp Admin Prakerin INKA di <a href="https://wa.me/6281133352769" target="_blank" rel="noopener">081133352769</a>.</p>
   </div>`;
+
+  let doneAsset = null;
   if ($('btn-done-copy-code')) $('btn-done-copy-code').addEventListener('click', () => copyText(res.code, 'Kode Pendaftaran disalin.'));
   if ($('btn-done-home')) $('btn-done-home').addEventListener('click', () => {
     showShell('public-shell');
     switchPubTab('status');
     $('st-code').value = res.code || '';
   });
+  if ($('btn-done-download-receipt')) $('btn-done-download-receipt').addEventListener('click', () => {
+    if (doneAsset && doneAsset.blob) {
+      triggerBlobDownload(doneAsset.blob, doneAsset.fileName);
+      notify('Kartu Bukti (PNG) diunduh ulang.');
+    }
+  });
+  if ($('btn-done-share-receipt')) $('btn-done-share-receipt').addEventListener('click', async () => {
+    if (!doneAsset || !doneAsset.blob || !navigator.share) return;
+    try {
+      const file = new File([doneAsset.blob], doneAsset.fileName, { type: 'image/png' });
+      await navigator.share({ files: [file], title: `Bukti Pendaftaran Magang ${res.code}` });
+    } catch (_) {}
+  });
+
+  generateReceiptCardPng(buildInternshipReceiptInfo(res.application, {
+    code: res.code,
+    level: res.level,
+    statusUrl: res.statusUrl,
+    submittedAtWib: res.submittedAtWib,
+    assessmentDone: true
+  })).then(asset => {
+    doneAsset = asset;
+    if ($('done-receipt-img')) {
+      $('done-receipt-img').src = asset.dataUrl;
+      $('done-receipt-wrap').hidden = false;
+    }
+    if (asset.blob) {
+      if (!res.alreadySubmitted) {
+        triggerBlobDownload(asset.blob, asset.fileName);
+        notify('Kartu Bukti Pendaftaran (PNG) otomatis diunduh.');
+      }
+      const canFileShare = !!(navigator.canShare && typeof File !== 'undefined' && navigator.canShare({
+        files: [new File([asset.blob], asset.fileName, { type: 'image/png' })]
+      }));
+      if ($('btn-done-share-receipt')) $('btn-done-share-receipt').hidden = !canFileShare;
+    }
+  }).catch(() => {});
 }
 
 // =============================================================================
@@ -1761,11 +1858,28 @@ function renderInternshipStatusResult(app) {
       <div class="kv-item"><div class="k">Preferensi Lokasi</div><div class="v">${esc(app.placement)}</div></div>
       ${app.assignedDivision ? `<div class="kv-item"><div class="k">Penempatan Ditetapkan</div><div class="v"><strong>${esc(app.assignedDivision)} (${esc(app.assignedPlacement)})</strong></div></div>` : ''}
     </div>
+    <div class="action-row">
+      <button type="button" class="secondary btn-sm" id="btn-int-status-save-card">${ICONS.download}Simpan Kartu Kode (PNG)</button>
+    </div>
   </div>
   <div class="panel stack-sm">
     <h3>Timeline Pendaftaran (WIB)</h3>
     ${renderTimelineHtml(app.timeline)}
   </div>`;
+  const saveIntBtn = $('btn-int-status-save-card');
+  if (saveIntBtn) {
+    saveIntBtn.addEventListener('click', async () => {
+      try {
+        const asset = await generateReceiptCardPng(buildInternshipReceiptInfo(app, {
+          assessmentDone: app.status !== 'assessment_pending'
+        }));
+        if (asset.blob) triggerBlobDownload(asset.blob, asset.fileName);
+        notify('Kartu Bukti Pendaftaran (PNG) berhasil diunduh.');
+      } catch (_) {
+        notify('Gagal membuat gambar kartu kode.', 'error');
+      }
+    });
+  }
 }
 
 function renderStatusResult(app) {
