@@ -87,7 +87,7 @@
         </button>
         <button type="button" data-pub-tab="internship" aria-pressed="false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-          Magang Mandiri (Segera)
+          Pendaftaran Magang
         </button>
       </nav>
 
@@ -263,15 +263,15 @@
       <section id="pub-tab-status" class="stack" hidden>
         <div class="panel">
           <span class="eyebrow">Pelacakan Pengajuan</span>
-          <h2>Cek Status &amp; Unduh Surat Balasan</h2>
-          <p class="muted small">Masukkan Kode Pengajuan dan email yang Anda gunakan saat mendaftar.</p>
+          <h2>Cek Status Penelitian &amp; Magang</h2>
+          <p class="muted small">Masukkan Kode Pengajuan (<code>PNL-...</code> untuk Penelitian atau <code>MAG-...</code> untuk Magang) dan email yang Anda gunakan saat mendaftar.</p>
           <div id="status-error" class="alert alert-error" role="alert" hidden style="margin:12px 0"></div>
           <form id="status-form" class="stack" style="margin-top:12px" novalidate>
             <div class="grid2">
               <div class="field">
-                <label for="st-code">Kode Pengajuan<span class="req">*</span></label>
-                <input id="st-code" name="code" class="input-uppercase mono" type="text" required placeholder="PNL-2026-XXXXXX" maxlength="30" data-error="st-code-error">
-                <div id="st-code-error" class="field-error">Masukkan Kode Pengajuan (contoh: PNL-2026-ABC234).</div>
+                <label for="st-code">Kode Pengajuan / Pendaftaran<span class="req">*</span></label>
+                <input id="st-code" name="code" class="input-uppercase mono" type="text" required placeholder="PNL-2026-XXXXXX / MAG-2026-XXXXXX" maxlength="30" data-error="st-code-error">
+                <div id="st-code-error" class="field-error">Masukkan Kode Pengajuan (contoh: PNL-2026-ABC234 atau MAG-2026-XYZ123).</div>
               </div>
               <div class="field">
                 <label for="st-email">Email Terdaftar<span class="req">*</span></label>
@@ -291,33 +291,8 @@
         <div id="status-result" class="stack" hidden></div>
       </section>
 
-      <!-- Tab: Fase 2 Placeholder (Arsitektur Modular Siap Pakai) -->
-      <section id="pub-tab-internship" class="stack" hidden>
-        <div class="phase2-banner stack">
-          <div class="between">
-            <div>
-              <span class="eyebrow">Fase 2 — Dalam Tahap Persiapan</span>
-              <h2>Pendaftaran Magang Mandiri / PKL / PSG &amp; Assessment Otomatis</h2>
-            </div>
-            <span class="badge purple">Skema Modular Siap</span>
-          </div>
-          <p class="muted">Struktur database, keamanan token sesi ujian, dan mekanisme rotasi mingguan otomatis (Paket A &amp; Paket B setiap Senin 00:00 WIB) telah disiapkan pada sistem ini dan akan diaktifkan setelah modul Penelitian (Fase 1) berjalan produksi.</p>
-          <div class="grid3">
-            <div class="kv-item">
-              <div class="k">Peserta</div>
-              <div class="v">Mahasiswa &amp; Siswa SMK</div>
-            </div>
-            <div class="kv-item">
-              <div class="k">Alur Assessment</div>
-              <div class="v">Langsung setelah submit form (sesi terkunci)</div>
-            </div>
-            <div class="kv-item">
-              <div class="k">Rotasi Paket</div>
-              <div class="v" id="phase2-preview-pkg">Otomatis Mingguan WIB (A / B)</div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <!-- Tab: Fase 2 Pendaftaran Magang (SMK / PSG & Mahasiswa / PKL) -->
+      <section id="pub-tab-internship" class="stack" hidden></section>
     </main>
 
     <footer class="footer-note">
@@ -361,6 +336,20 @@
     <main class="public-container" id="verify-content">
       <div class="panel"><p class="muted">Memverifikasi keaslian tanda tangan QR Code…</p></div>
     </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3B. DISTRACTION-FREE ASSESSMENT SHELL (FASE 2 — 3 SUBTES, 90 MENIT)   -->
+  <!-- ===================================================================== -->
+  <div id="assessment-shell" class="assessment-shell" hidden>
+    <header class="exam-topbar">
+      <div class="exam-brand">
+        <strong id="exam-title">Asesmen Online Magang PT INKA (Persero)</strong>
+        <span id="exam-meta">Memuat sesi…</span>
+      </div>
+      <div id="exam-timer" class="exam-timer" aria-live="off">90:00</div>
+    </header>
+    <main id="assessment-content" class="exam-body"></main>
   </div>
 
   <!-- ===================================================================== -->
@@ -450,6 +439,7 @@
 
       <nav class="ws-tabs" id="ws-tabs" aria-label="Menu dashboard internal">
         <button type="button" data-ws-tab="research" aria-pressed="true">Pengajuan Penelitian</button>
+        <button type="button" data-ws-tab="internships" data-admin-only hidden aria-pressed="false">Pendaftaran Magang</button>
         <button type="button" data-ws-tab="settings" data-admin-only hidden aria-pressed="false">Akun &amp; Pengaturan</button>
       </nav>
 
@@ -481,6 +471,48 @@
           <button type="button" id="btn-ws-reset-filter" class="secondary">Reset</button>
         </div>
         <div id="ws-table-container"></div>
+      </section>
+
+      <!-- Workspace Tab: Internship Applications & Assessment Results (Admin only) -->
+      <section id="ws-tab-internships" class="stack" hidden>
+        <div class="between">
+          <div>
+            <h2 style="margin:0">Pendaftar Magang SMK &amp; Mahasiswa</h2>
+            <p class="small muted">Skor Subtes 1 (PT INKA), Subtes 3 (TPA), profil DISC (M/L/Change), serta keputusan seleksi HCBP.</p>
+          </div>
+          <button type="button" id="btn-export-int-csv" class="secondary btn-sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Ekspor CSV Magang
+          </button>
+        </div>
+        <div id="ws-int-kpi-grid" class="kpi-grid"></div>
+        <div class="filter-bar">
+          <div class="field">
+            <label for="ws-int-search">Pencarian</label>
+            <input id="ws-int-search" type="search" placeholder="Kode, nama, NIS/NIM, sekolah/kampus, divisi…">
+          </div>
+          <div class="field">
+            <label for="ws-int-level-filter">Jenjang</label>
+            <select id="ws-int-level-filter">
+              <option value="">Semua jenjang</option>
+              <option value="smk">SMK / PSG</option>
+              <option value="mahasiswa">Mahasiswa / PKL</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="ws-int-status-filter">Status</label>
+            <select id="ws-int-status-filter">
+              <option value="">Semua status</option>
+              <option value="assessment_pending">Menunggu Asesmen</option>
+              <option value="assessment_done">Siap Seleksi HCBP</option>
+              <option value="accepted">Lolos Seleksi</option>
+              <option value="waitlist">Cadangan</option>
+              <option value="rejected">Tidak Lolos</option>
+            </select>
+          </div>
+          <button type="button" id="btn-ws-int-reset" class="secondary">Reset</button>
+        </div>
+        <div id="ws-int-table-container"></div>
       </section>
 
       <!-- Workspace Tab: Accounts & Settings (Admin only) -->

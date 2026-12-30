@@ -60,6 +60,37 @@ let pendingCount = 0;
 let toastTimer = null;
 const blobUrls = [];
 
+// Fase 2 State
+let phase2Info = BOOT.phase2 || null;
+let selectedInternLevel = 'smk';
+let activeExam = null;
+let examSubtest = 1; // 1 | 2 | 3
+let examTimerHandle = null;
+let examSubmitting = false;
+
+const ATTEMPT_STORAGE_KEY = 'simag-portal-active-attempt';
+const DEFAULT_INTERN_DIVISIONS = [
+  'Sekretaris Perusahaan', 'Satuan Pengawasan Intern', 'Keuangan, Akuntansi, & TJSL',
+  'Human Capital & General Affairs (HCGA)', 'Manajemen Risiko & Kepatuhan', 'Hukum',
+  'Teknologi', 'Riset & Pengembangan', 'Subsidiary & Business Strategy (SBS)',
+  'Pemasaran', 'Perencanaan & Pengendalian Operasi (PPO)', 'Pabrik Banyuwangi',
+  'Produksi', 'Pengelolaan Kualitas & Dukungan Produk (PKDP)', 'Logistik'
+];
+const EULER_ABCDE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260" role="img" aria-label="Diagram himpunan A, B, C, D, dan E">
+  <rect x="0" y="0" width="420" height="260" fill="#ffffff"/>
+  <rect x="24" y="18" width="212" height="162" fill="none" stroke="#0f172a" stroke-width="2.2"/>
+  <rect x="24" y="98" width="76" height="82" fill="none" stroke="#0f172a" stroke-width="2.2"/>
+  <rect x="172" y="78" width="224" height="164" fill="none" stroke="#0f172a" stroke-width="2.2"/>
+  <rect x="308" y="160" width="88" height="82" fill="none" stroke="#0f172a" stroke-width="2.2"/>
+  <g font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#0f172a" text-anchor="middle">
+    <text x="130" y="54">A</text>
+    <text x="62" y="146">E</text>
+    <text x="204" y="114">C</text>
+    <text x="294" y="114">B</text>
+    <text x="352" y="208">D</text>
+  </g>
+</svg>`;
+
 // =============================================================================
 // GENERATOR QR CODE SVG LOKAL (ISO/IEC 18004, Byte Mode, ECC Level M, v1–v12)
 // =============================================================================
@@ -888,7 +919,8 @@ function renderSignatureCardsHtml(app) {
 // SHELL ROUTING
 // =============================================================================
 function showShell(shellId) {
-  ['public-shell', 'mentor-shell', 'verify-shell', 'login-shell', 'workspace-shell'].forEach(id => {
+  if (shellId !== 'assessment-shell') stopExamTimer();
+  ['public-shell', 'mentor-shell', 'verify-shell', 'assessment-shell', 'login-shell', 'workspace-shell'].forEach(id => {
     const el = $(id);
     if (el) el.hidden = id !== shellId;
   });
@@ -914,12 +946,627 @@ function switchPubTab(tab) {
   if (tab === 'internship') loadPhase2Overview();
 }
 async function loadPhase2Overview() {
+  renderInternshipTab();
   try {
-    const res = await rpc('phase2Status', {}, 'Memuat info Fase 2…');
-    if (res && res.activePackage && $('phase2-preview-pkg')) {
-      $('phase2-preview-pkg').textContent = `Paket ${res.activePackage} aktif minggu ini (${res.weekStartWib} – ${res.weekEndWib})`;
+    const res = await rpc('phase2Status', {}, '');
+    if (res && typeof res === 'object') {
+      phase2Info = res;
+      if (!selectedInternLevel) selectedInternLevel = res.smkOpen ? 'smk' : 'mahasiswa';
+      renderInternshipTab();
     }
   } catch (_) {}
+}
+
+function getStoredAttempt() {
+  try {
+    const raw = localStorage.getItem(ATTEMPT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.token ? parsed : null;
+  } catch (_) { return null; }
+}
+function saveStoredAttempt(token, code) {
+  try {
+    localStorage.setItem(ATTEMPT_STORAGE_KEY, JSON.stringify({ token, code, savedAt: Date.now() }));
+  } catch (_) {}
+}
+function clearStoredAttempt() {
+  try { localStorage.removeItem(ATTEMPT_STORAGE_KEY); } catch (_) {}
+}
+
+function renderInternshipTab() {
+  const host = $('pub-tab-internship');
+  if (!host) return;
+  const info = phase2Info || {
+    smkOpen: false,
+    mahasiswaOpen: false,
+    closedMessage: 'Pendaftaran magang saat ini belum dibuka. Hubungi 081133352769 (Prakerin INKA).',
+    durationMinutes: 90,
+    divisions: DEFAULT_INTERN_DIVISIONS,
+    periods: ['Week 1 Januari', 'Week 1 April', 'Week 1 Juli', 'Week 1 Oktober'],
+    placements: ['Pabrik Madiun', 'Pabrik Banyuwangi']
+  };
+  const divs = Array.isArray(info.divisions) && info.divisions.length ? info.divisions : DEFAULT_INTERN_DIVISIONS;
+  const periods = Array.isArray(info.periods) && info.periods.length ? info.periods : ['Week 1 Januari', 'Week 1 April', 'Week 1 Juli', 'Week 1 Oktober'];
+  const placements = Array.isArray(info.placements) && info.placements.length ? info.placements : ['Pabrik Madiun', 'Pabrik Banyuwangi'];
+  const storedAttempt = getStoredAttempt();
+  const isSmk = selectedInternLevel === 'smk';
+  const isOpen = isSmk ? !!info.smkOpen : !!info.mahasiswaOpen;
+
+  const resumeBanner = storedAttempt ? `<div class="panel warn-top stack-sm">
+    <div class="between">
+      <div>
+        <span class="eyebrow">Sesi Asesmen Tersimpan</span>
+        <h3 style="margin:2px 0">Lanjutkan Asesmen (${esc(storedAttempt.code || 'MAG')})</h3>
+        <p class="small muted">Anda memiliki sesi asesmen yang belum diselesaikan di perangkat ini.</p>
+      </div>
+      <div class="action-row">
+        <button type="button" id="btn-resume-attempt">Lanjutkan Asesmen</button>
+        <button type="button" id="btn-clear-attempt" class="secondary btn-sm">Hapus</button>
+      </div>
+    </div>
+  </div>` : '';
+
+  const levelCards = `<div class="panel stack-sm">
+    <span class="eyebrow">Fase 2 — Pendaftaran Magang &amp; Asesmen Otomatis</span>
+    <h2 style="margin:0">Pilih Jenjang Pendidikan</h2>
+    <p class="small muted">Setelah formulir dikirim, halaman <strong>Asesmen Online (3 Subtes — ${esc(info.durationMinutes || 90)} menit)</strong> akan langsung terbuka otomatis pada sesi ini.</p>
+    <div class="level-grid">
+      <button type="button" class="level-card" data-intern-level="smk" aria-pressed="${isSmk ? 'true' : 'false'}">
+        <div class="between" style="width:100%">
+          <strong>Siswa SMK (PSG / Prakerin)</strong>
+          <span class="badge ${info.smkOpen ? 'good' : 'warn'}">${info.smkOpen ? 'Buka' : 'Tutup'}</span>
+        </div>
+        <span class="level-desc">13 data wajib + 1 berkas PDF (Surat Pengantar Sekolah).</span>
+      </button>
+      <button type="button" class="level-card" data-intern-level="mahasiswa" aria-pressed="${!isSmk ? 'true' : 'false'}">
+        <div class="between" style="width:100%">
+          <strong>Mahasiswa (PKL / Magang Mandiri)</strong>
+          <span class="badge ${info.mahasiswaOpen ? 'good' : 'warn'}">${info.mahasiswaOpen ? 'Buka' : 'Tutup'}</span>
+        </div>
+        <span class="level-desc">15 data wajib + 4 berkas PDF (Pengantar, Transkrip, KTM, Proposal).</span>
+      </button>
+    </div>
+  </div>`;
+
+  let bodyHtml = '';
+  if (!isOpen) {
+    bodyHtml = `<div class="closed-card">
+      <div class="between">
+        <h3 style="margin:0;color:var(--navy)">Pendaftaran ${isSmk ? 'SMK / PSG' : 'Mahasiswa / PKL'} Sedang Ditutup</h3>
+        <span class="badge warn">Belum Menerima Respon</span>
+      </div>
+      <p class="closed-message">${esc(info.closedMessage || 'Pendaftaran magang saat ini belum dibuka.')}</p>
+      <div class="action-row">
+        <a class="secondary btn btn-sm" href="https://wa.me/6281133352769" target="_blank" rel="noopener">Hubungi WhatsApp Prakerin INKA (081133352769)</a>
+      </div>
+    </div>`;
+  } else {
+    const divOpts = divs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    const periodOpts = periods.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+    const placeOpts = placements.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+
+    const specificFields = isSmk ? `
+      <div class="form-section-title"><span class="step-num">1</span> Data Sekolah &amp; Siswa SMK</div>
+      <div class="grid2">
+        <div class="field"><label for="if-email">E-mail Aktif<span class="req">*</span></label><input id="if-email" type="email" required maxlength="255" autocomplete="email"></div>
+        <div class="field"><label for="if-school">Nama Sekolah<span class="req">*</span></label><input id="if-school" class="input-uppercase" type="text" required minlength="4" maxlength="160" placeholder="CONTOH: SMK NEGERI 1 MADIUN"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="if-picName">Nama PIC / Guru Pembimbing<span class="req">*</span></label><input id="if-picName" type="text" required minlength="3" maxlength="140"></div>
+        <div class="field"><label for="if-picPhone">Nomor WhatsApp PIC / Guru<span class="req">*</span></label><input id="if-picPhone" type="tel" inputmode="tel" required placeholder="08xxxxxxxxxx" maxlength="25"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="if-fullName">Nama Siswa<span class="req">*</span></label><span class="hint">Hanya untuk 1 nama. Jika kelompok, tiap anggota wajib mendaftar sendiri.</span><input id="if-fullName" type="text" required minlength="3" maxlength="140"></div>
+        <div class="field"><label for="if-nis">Nomor Induk Siswa (NIS)<span class="req">*</span></label><input id="if-nis" type="text" required minlength="3" maxlength="50"></div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label for="if-phone">Nomor WhatsApp Siswa<span class="req">*</span></label><input id="if-phone" type="tel" inputmode="tel" required placeholder="08xxxxxxxxxx" maxlength="25"></div>
+        <div class="field"><label for="if-major">Jurusan<span class="req">*</span></label><input id="if-major" type="text" required minlength="2" maxlength="140" placeholder="Contoh: Teknik Mesin"></div>
+        <div class="field"><label for="if-gender">Jenis Kelamin Siswa<span class="req">*</span></label><select id="if-gender" required><option value="">Pilih…</option><option value="Laki-laki">Laki-laki</option><option value="Perempuan">Perempuan</option></select></div>
+      </div>
+    ` : `
+      <div class="form-section-title"><span class="step-num">1</span> Data Mahasiswa &amp; Perguruan Tinggi</div>
+      <div class="grid2">
+        <div class="field"><label for="if-email">E-mail Aktif<span class="req">*</span></label><input id="if-email" type="email" required maxlength="255" autocomplete="email"></div>
+        <div class="field"><label for="if-fullName">Nama Lengkap<span class="req">*</span></label><input id="if-fullName" type="text" required minlength="3" maxlength="140"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="if-phone">Nomor WhatsApp Peserta<span class="req">*</span></label><input id="if-phone" type="tel" inputmode="tel" required placeholder="08xxxxxxxxxx" maxlength="25"></div>
+        <div class="field"><label for="if-advisorPhone">Nomor WhatsApp Pembimbing Dosen<span class="req">*</span></label><input id="if-advisorPhone" type="tel" inputmode="tel" required placeholder="08xxxxxxxxxx" maxlength="25"></div>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="if-nim">NIM<span class="req">*</span></label><input id="if-nim" type="text" required minlength="3" maxlength="50"></div>
+        <div class="field"><label for="if-ipk">Indeks Predikat Kumulatif (IPK)<span class="req">*</span></label><input id="if-ipk" type="text" inputmode="decimal" required placeholder="Contoh: 3.65" maxlength="8"></div>
+      </div>
+      <div class="field">
+        <label for="if-university">Instansi Pendidikan (Perguruan Tinggi)<span class="req">*</span></label>
+        <span class="hint">WAJIB HURUF KAPITAL &amp; TIDAK BOLEH DISINGKAT. Contoh: <strong>INSTITUT TEKNOLOGI SEPULUH NOPEMBER</strong>.</span>
+        <input id="if-university" class="input-uppercase" type="text" required minlength="10" maxlength="160" placeholder="CONTOH: UNIVERSITAS GADJAH MADA">
+      </div>
+      <div class="field"><label for="if-major">Prodi / Jurusan (Konsentrasi)<span class="req">*</span></label><input id="if-major" type="text" required minlength="3" maxlength="140"></div>
+    `;
+
+    const fileFields = isSmk ? `
+      <div class="field file-box">
+        <label for="if-cover">Scan Surat Pengantar Sekolah (PDF)<span class="req">*</span></label>
+        <span class="hint">Format PDF asli, maksimal ${esc(BRAND.maxPdfMb || 5)} MB.</span>
+        <input id="if-cover" type="file" accept="application/pdf,.pdf" required>
+        <div id="if-cover-meta" class="file-meta" hidden></div>
+      </div>
+    ` : `
+      <div class="grid2">
+        <div class="field file-box">
+          <label for="if-cover">Scan Surat Pengantar Kampus (PDF)<span class="req">*</span></label>
+          <span class="hint">PDF asli, maks ${esc(BRAND.maxPdfMb || 5)} MB.</span>
+          <input id="if-cover" type="file" accept="application/pdf,.pdf" required>
+          <div id="if-cover-meta" class="file-meta" hidden></div>
+        </div>
+        <div class="field file-box">
+          <label for="if-transcript">Scan Transkrip Nilai (PDF)<span class="req">*</span></label>
+          <span class="hint">PDF asli, maks ${esc(BRAND.maxPdfMb || 5)} MB.</span>
+          <input id="if-transcript" type="file" accept="application/pdf,.pdf" required>
+          <div id="if-transcript-meta" class="file-meta" hidden></div>
+        </div>
+        <div class="field file-box">
+          <label for="if-ktm">Scan KTM (PDF)<span class="req">*</span></label>
+          <span class="hint">PDF asli, maks ${esc(BRAND.maxPdfMb || 5)} MB.</span>
+          <input id="if-ktm" type="file" accept="application/pdf,.pdf" required>
+          <div id="if-ktm-meta" class="file-meta" hidden></div>
+        </div>
+        <div class="field file-box">
+          <label for="if-proposal">Scan Proposal Pengajuan Magang (PDF)<span class="req">*</span></label>
+          <span class="hint">PDF asli, maks ${esc(BRAND.maxPdfMb || 5)} MB.</span>
+          <input id="if-proposal" type="file" accept="application/pdf,.pdf" required>
+          <div id="if-proposal-meta" class="file-meta" hidden></div>
+        </div>
+      </div>
+    `;
+
+    bodyHtml = `<div class="panel stack">
+      <div class="between">
+        <div>
+          <span class="eyebrow">Formulir ${isSmk ? 'SMK / PSG' : 'Mahasiswa / PKL'}</span>
+          <h3 style="margin:2px 0">Lengkapi Biodata &amp; Berkas Pendaftaran</h3>
+        </div>
+        <span class="badge good">Pendaftaran Dibuka</span>
+      </div>
+      <div id="intern-global-error" class="alert alert-error" role="alert" hidden></div>
+      <form id="internship-form" class="stack" novalidate>
+        ${specificFields}
+        <div class="form-section-title"><span class="step-num">2</span> Periode &amp; Preferensi Penempatan</div>
+        <div class="grid2">
+          <div class="field"><label for="if-division">Divisi Penempatan yang Diharapkan<span class="req">*</span></label><select id="if-division" required><option value="">Pilih Divisi…</option>${divOpts}</select></div>
+          <div class="field"><label for="if-placement">Preferensi / Keinginan Penempatan<span class="req">*</span></label><span class="hint">Penempatan tetap sesuai kebutuhan PT INKA.</span><select id="if-placement" required><option value="">Pilih Lokasi…</option>${placeOpts}</select></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="if-startPeriod">Periode Awal Magang<span class="req">*</span></label><select id="if-startPeriod" required><option value="">Pilih Periode…</option>${periodOpts}</select></div>
+          <div class="field"><label for="if-endDate">Periode Akhir Magang<span class="req">*</span></label><span class="hint">Lebih diutamakan minimal 3 bulan.</span><input id="if-endDate" type="date" required></div>
+        </div>
+        <div class="form-section-title"><span class="step-num">3</span> Upload Berkas Pendaftaran (PDF)</div>
+        ${fileFields}
+        <div class="alert">${ICONS.info}<div class="alert-body"><strong>Persiapan Asesmen Online (${esc(info.durationMinutes || 90)} Menit)</strong>Begitu tombol kirim ditekan, sesi ujian 3 Subtes (PT INKA, Kepribadian DISC, dan TPA) akan langsung dimulai dan dikunci ke akun pendaftaran Anda. Pastikan koneksi internet stabil.</div></div>
+        <div class="between">
+          <span class="small muted">Seluruh kolom bertanda <span class="req">*</span> wajib diisi.</span>
+          <button type="submit" id="btn-submit-internship">Daftar &amp; Mulai Asesmen Sekarang</button>
+        </div>
+      </form>
+    </div>`;
+  }
+
+  host.innerHTML = resumeBanner + levelCards + bodyHtml;
+
+  host.querySelectorAll('[data-intern-level]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedInternLevel = btn.dataset.internLevel;
+      renderInternshipTab();
+    });
+  });
+
+  if ($('btn-resume-attempt') && storedAttempt) {
+    $('btn-resume-attempt').addEventListener('click', () => resumeAssessment(storedAttempt.token));
+  }
+  if ($('btn-clear-attempt')) {
+    $('btn-clear-attempt').addEventListener('click', () => {
+      clearStoredAttempt();
+      renderInternshipTab();
+    });
+  }
+
+  if (isOpen) bindInternshipForm(isSmk);
+}
+
+function bindInternshipForm(isSmk) {
+  bindPdfInput('if-cover', 'if-cover-meta', true);
+  if (!isSmk) {
+    bindUppercaseUniversity($('if-university'));
+    bindPdfInput('if-transcript', 'if-transcript-meta', true);
+    bindPdfInput('if-ktm', 'if-ktm-meta', true);
+    bindPdfInput('if-proposal', 'if-proposal-meta', true);
+  } else if ($('if-school')) {
+    $('if-school').addEventListener('input', () => {
+      const pos = $('if-school').selectionStart;
+      $('if-school').value = $('if-school').value.toUpperCase();
+      try { $('if-school').setSelectionRange(pos, pos); } catch (_) {}
+    });
+  }
+
+  $('internship-form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const form = ev.currentTarget;
+    showAlert($('intern-global-error'), '');
+
+    if (!isSmk) {
+      $('if-university').value = $('if-university').value.replace(/\s+/g, ' ').trim().toUpperCase();
+      $('if-university').setCustomValidity(validateUniversityMessage($('if-university').value));
+    }
+
+    const coverFile = $('if-cover').files && $('if-cover').files[0];
+    const cCheck = await validatePdfFile(coverFile);
+    $('if-cover').setCustomValidity(cCheck.ok ? '' : cCheck.error);
+    if (!cCheck.ok) { showAlert($('intern-global-error'), 'Surat Pengantar: ' + cCheck.error); return; }
+
+    let transcriptFile = null, ktmFile = null, proposalFile = null;
+    if (!isSmk) {
+      transcriptFile = $('if-transcript').files && $('if-transcript').files[0];
+      ktmFile = $('if-ktm').files && $('if-ktm').files[0];
+      proposalFile = $('if-proposal').files && $('if-proposal').files[0];
+      for (const [f, label] of [[transcriptFile, 'Transkrip Nilai'], [ktmFile, 'KTM'], [proposalFile, 'Proposal Magang']]) {
+        const chk = await validatePdfFile(f);
+        if (!chk.ok) { showAlert($('intern-global-error'), label + ': ' + chk.error); return; }
+      }
+    }
+
+    if (!form.checkValidity()) {
+      [...form.elements].forEach(el => { if (el.checkValidity && !el.checkValidity()) { el.classList.add('user-invalid-fallback'); syncAria(el); } });
+      form.querySelector(':invalid')?.focus();
+      showAlert($('intern-global-error'), 'Lengkapi seluruh data wajib terlebih dahulu.');
+      return;
+    }
+
+    try {
+      const payload = {
+        level: isSmk ? 'smk' : 'mahasiswa',
+        email: $('if-email').value.trim().toLowerCase(),
+        fullName: $('if-fullName').value.trim(),
+        phone: $('if-phone').value.trim(),
+        major: $('if-major').value.trim(),
+        preferredDivision: $('if-division').value,
+        startPeriod: $('if-startPeriod').value,
+        endDate: $('if-endDate').value,
+        placement: $('if-placement').value,
+        coverLetterBase64: await fileToBase64(coverFile)
+      };
+      if (isSmk) {
+        payload.schoolName = $('if-school').value.trim().toUpperCase();
+        payload.picName = $('if-picName').value.trim();
+        payload.picPhone = $('if-picPhone').value.trim();
+        payload.nis = $('if-nis').value.trim();
+        payload.gender = $('if-gender').value;
+      } else {
+        payload.university = $('if-university').value.trim().toUpperCase();
+        payload.advisorPhone = $('if-advisorPhone').value.trim();
+        payload.nim = $('if-nim').value.trim();
+        payload.ipk = $('if-ipk').value.trim();
+        payload.transcriptBase64 = await fileToBase64(transcriptFile);
+        payload.ktmBase64 = await fileToBase64(ktmFile);
+        payload.proposalBase64 = await fileToBase64(proposalFile);
+      }
+
+      const res = await rpc('submitInternshipPublic', payload, 'Mengunggah berkas & menyiapkan asesmen…');
+      saveStoredAttempt(res.attemptToken, res.code);
+      startAssessmentSession(res);
+    } catch (err) {
+      showAlert($('intern-global-error'), err.message);
+      notify(err.message, 'error');
+    }
+  });
+}
+
+// =============================================================================
+// 1B. ASSESSMENT RUNNER (3 SUBTES, 90 MENIT, AUTO-SAVE & AUTO-SUBMIT)
+// =============================================================================
+function startAssessmentSession(payload) {
+  const serverOffset = (payload.serverNow || Date.now()) - Date.now();
+  activeExam = {
+    token: payload.attemptToken,
+    code: payload.code,
+    level: payload.lockedLevel,
+    packageCode: payload.lockedPackage,
+    expiresAt: Number(payload.expiresAt || Date.now() + 90 * 60000),
+    serverOffset,
+    questions: payload.questions,
+    answers: {
+      subtes1: Object.assign({}, payload.draftAnswers?.subtes1 || {}),
+      disc: Object.assign({}, payload.draftAnswers?.disc || {}),
+      subtes3: Object.assign({}, payload.draftAnswers?.subtes3 || {})
+    }
+  };
+  examSubtest = 1;
+  examSubmitting = false;
+  showShell('assessment-shell');
+  $('exam-title').textContent = `Asesmen ${activeExam.level === 'smk' ? 'SMK / PSG' : 'D3/D4/S1 / PKL'} — ${BRAND.companyShort}`;
+  $('exam-meta').textContent = `${activeExam.code} • Paket ${activeExam.packageCode}`;
+  startExamTimer();
+  renderAssessmentContent();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function resumeAssessment(token) {
+  try {
+    const res = await rpc('resumeAssessmentPublic', { attemptToken: token }, 'Memulihkan sesi asesmen…');
+    if (res.alreadySubmitted) {
+      clearStoredAttempt();
+      showShell('assessment-shell');
+      renderAssessmentDoneScreen(res.result);
+      return;
+    }
+    res.attemptToken = token;
+    startAssessmentSession(res);
+    notify('Sesi asesmen dipulihkan.');
+  } catch (err) {
+    clearStoredAttempt();
+    notify(err.message, 'error');
+    renderInternshipTab();
+  }
+}
+
+function stopExamTimer() {
+  if (examTimerHandle) {
+    clearInterval(examTimerHandle);
+    examTimerHandle = null;
+  }
+}
+
+function startExamTimer() {
+  stopExamTimer();
+  const tick = () => {
+    if (!activeExam) return;
+    const nowServer = Date.now() + (activeExam.serverOffset || 0);
+    const remSec = Math.max(0, Math.floor((activeExam.expiresAt - nowServer) / 1000));
+    const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+    const ss = String(remSec % 60).padStart(2, '0');
+    const timerEl = $('exam-timer');
+    if (timerEl) {
+      timerEl.textContent = `${mm}:${ss}`;
+      timerEl.className = 'exam-timer' + (remSec <= 300 ? ' urgent' : remSec <= 900 ? ' warn' : '');
+    }
+    if (remSec <= 0 && !examSubmitting) {
+      submitAssessmentFinal(true);
+    }
+  };
+  tick();
+  examTimerHandle = setInterval(tick, 1000);
+}
+
+function examCounts() {
+  if (!activeExam) return { s1: 0, disc: 0, s3: 0 };
+  const s1 = Object.keys(activeExam.answers.subtes1 || {}).length;
+  const s3 = Object.keys(activeExam.answers.subtes3 || {}).length;
+  let disc = 0;
+  Object.values(activeExam.answers.disc || {}).forEach(v => {
+    if (v && v.m != null && v.l != null && v.m !== v.l) disc++;
+  });
+  return { s1, disc, s3 };
+}
+
+function updateStepperLabels() {
+  const c = examCounts();
+  const b1 = document.querySelector('[data-exam-tab="1"]');
+  const b2 = document.querySelector('[data-exam-tab="2"]');
+  const b3 = document.querySelector('[data-exam-tab="3"]');
+  if (b1) b1.textContent = `1. PT INKA (${c.s1}/20)`;
+  if (b2) b2.textContent = `2. DISC (${c.disc}/24)`;
+  if (b3) b3.textContent = `3. TPA (${c.s3}/20)`;
+}
+
+function renderAssessmentContent() {
+  const host = $('assessment-content');
+  if (!host || !activeExam) return;
+  const c = examCounts();
+  const qBundle = activeExam.questions || { subtes1: [], disc: [], subtes3: [] };
+
+  const stepper = `<nav class="subtest-stepper" aria-label="Navigasi subtes">
+    <button type="button" data-exam-tab="1" aria-pressed="${examSubtest === 1 ? 'true' : 'false'}">1. PT INKA (${c.s1}/20)</button>
+    <button type="button" data-exam-tab="2" aria-pressed="${examSubtest === 2 ? 'true' : 'false'}">2. DISC (${c.disc}/24)</button>
+    <button type="button" data-exam-tab="3" aria-pressed="${examSubtest === 3 ? 'true' : 'false'}">3. TPA (${c.s3}/20)</button>
+  </nav>`;
+
+  let sectionHtml = '';
+  if (examSubtest === 1) {
+    sectionHtml = `<div class="stack">
+      <div class="alert">${ICONS.info}<div class="alert-body"><strong>Subtes 1: Tes Pengetahuan PT. INKA (Persero)</strong>Pilih satu jawaban paling tepat untuk masing-masing dari 20 pertanyaan.</div></div>
+      ${qBundle.subtes1.map(q => renderMcqCardHtml(q, 'subtes1')).join('')}
+    </div>`;
+  } else if (examSubtest === 2) {
+    sectionHtml = `<div class="stack">
+      <div class="alert">${ICONS.info}<div class="alert-body"><strong>Subtes 2: Tes Kepribadian &amp; Gaya Kerja (DISC)</strong>Pada tiap nomor, tekan <strong>M</strong> untuk pernyataan yang <strong>PALING menggambarkan</strong> diri Anda dan <strong>L</strong> untuk yang <strong>PALING TIDAK menggambarkan</strong> (harus di baris yang berbeda).</div></div>
+      ${qBundle.disc.map(q => renderDiscCardHtml(q)).join('')}
+    </div>`;
+  } else {
+    sectionHtml = `<div class="stack">
+      <div class="alert">${ICONS.info}<div class="alert-body"><strong>Subtes 3: Tes Potensi Akademik (TPA)</strong>Pilih satu jawaban paling tepat untuk masing-masing dari 20 pertanyaan.</div></div>
+      ${qBundle.subtes3.map(q => renderMcqCardHtml(q, 'subtes3')).join('')}
+    </div>`;
+  }
+
+  const footerNav = `<div class="exam-footer-nav">
+    <div class="action-row">
+      ${examSubtest > 1 ? `<button type="button" class="secondary" id="btn-exam-prev">Subtes Sebelumnya</button>` : ''}
+      <button type="button" class="secondary" id="btn-exam-save">Simpan Draft</button>
+    </div>
+    <div class="action-row">
+      ${examSubtest < 3
+        ? `<button type="button" id="btn-exam-next">Lanjut ke Subtes ${examSubtest + 1}</button>`
+        : `<button type="button" class="success" id="btn-exam-submit">Kirim Jawaban Asesmen</button>`}
+    </div>
+  </div>`;
+
+  host.innerHTML = stepper + sectionHtml + footerNav;
+
+  host.querySelectorAll('[data-exam-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      saveAssessmentDraft(true);
+      examSubtest = Number(btn.dataset.examTab);
+      renderAssessmentContent();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  host.querySelectorAll('input[data-mcq-group]').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const grp = inp.dataset.mcqGroup;
+      const qid = inp.dataset.qid;
+      activeExam.answers[grp][qid] = Number(inp.value);
+      updateStepperLabels();
+    });
+  });
+
+  host.querySelectorAll('[data-disc-btn]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const qid = btn.dataset.qid;
+      const kind = btn.dataset.kind; // 'm' | 'l'
+      const idx = Number(btn.dataset.idx);
+      const cur = Object.assign({}, activeExam.answers.disc[qid] || {});
+      if (cur[kind] === idx) {
+        delete cur[kind];
+      } else {
+        cur[kind] = idx;
+        // Cegah M dan L berada di pernyataan yang sama
+        const other = kind === 'm' ? 'l' : 'm';
+        if (cur[other] === idx) delete cur[other];
+      }
+      if (cur.m == null && cur.l == null) delete activeExam.answers.disc[qid];
+      else activeExam.answers.disc[qid] = cur;
+
+      // Update UI tombol kartu DISC ini langsung tanpa re-render semua halaman
+      const card = btn.closest('.disc-card');
+      if (card) {
+        card.querySelectorAll('[data-disc-btn]').forEach(b => {
+          const k = b.dataset.kind;
+          const i = Number(b.dataset.idx);
+          b.setAttribute('aria-pressed', cur[k] === i ? 'true' : 'false');
+        });
+        card.classList.toggle('complete', cur.m != null && cur.l != null && cur.m !== cur.l);
+      }
+      updateStepperLabels();
+    });
+  });
+
+  if ($('btn-exam-prev')) $('btn-exam-prev').addEventListener('click', () => {
+    saveAssessmentDraft(true);
+    examSubtest--;
+    renderAssessmentContent();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if ($('btn-exam-next')) $('btn-exam-next').addEventListener('click', () => {
+    saveAssessmentDraft(true);
+    examSubtest++;
+    renderAssessmentContent();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  if ($('btn-exam-save')) $('btn-exam-save').addEventListener('click', () => saveAssessmentDraft(false));
+  if ($('btn-exam-submit')) $('btn-exam-submit').addEventListener('click', () => submitAssessmentFinal(false));
+}
+
+function renderMcqCardHtml(q, group) {
+  const chosen = activeExam.answers[group][q.id];
+  const diagramHtml = q.diagramKey === 'euler_abcde' ? `<div class="diagram-box">${EULER_ABCDE_SVG}</div>` : '';
+  return `<div class="question-card">
+    <div class="question-head">
+      <span class="q-num">${q.no}</span>
+      <div class="q-text">${esc(q.text)}</div>
+    </div>
+    ${diagramHtml}
+    <div class="mcq-list">
+      ${q.options.map((opt, idx) => `<label class="mcq-option">
+        <input type="radio" name="${esc(q.id)}" value="${idx}" data-mcq-group="${group}" data-qid="${esc(q.id)}" ${chosen === idx ? 'checked' : ''}>
+        <span>${esc(opt)}</span>
+      </label>`).join('')}
+    </div>
+  </div>`;
+}
+
+function renderDiscCardHtml(q) {
+  const cur = activeExam.answers.disc[q.id] || {};
+  const isComplete = cur.m != null && cur.l != null && cur.m !== cur.l;
+  return `<div class="disc-card ${isComplete ? 'complete' : ''}">
+    <div class="between">
+      <div class="inline"><span class="q-num">${q.no}</span><strong class="small">Pilih 1 (M) Paling &amp; 1 (L) Paling Tidak</strong></div>
+    </div>
+    ${q.options.map((opt, idx) => `<div class="disc-row">
+      <span class="disc-stmt">${esc(opt)}</span>
+      <div class="disc-btns">
+        <button type="button" class="disc-toggle m-btn" data-disc-btn data-qid="${esc(q.id)}" data-kind="m" data-idx="${idx}" aria-pressed="${cur.m === idx ? 'true' : 'false'}" aria-label="Paling menggambarkan: ${esc(opt)}">M</button>
+        <button type="button" class="disc-toggle l-btn" data-disc-btn data-qid="${esc(q.id)}" data-kind="l" data-idx="${idx}" aria-pressed="${cur.l === idx ? 'true' : 'false'}" aria-label="Paling tidak menggambarkan: ${esc(opt)}">L</button>
+      </div>
+    </div>`).join('')}
+  </div>`;
+}
+
+async function saveAssessmentDraft(silent) {
+  if (!activeExam || examSubmitting) return;
+  try {
+    const res = await rpc('saveAssessmentDraftPublic', {
+      attemptToken: activeExam.token,
+      answers: activeExam.answers
+    }, silent ? '' : 'Menyimpan draft…');
+    if (res && res.saved && !silent) notify('Draft jawaban tersimpan.');
+  } catch (_) {
+    if (!silent) notify('Gagal menyimpan draft, pastikan koneksi stabil.', 'error');
+  }
+}
+
+async function submitAssessmentFinal(autoSubmitted) {
+  if (!activeExam || examSubmitting) return;
+  const c = examCounts();
+  const totalAnswered = c.s1 + c.disc + c.s3;
+  if (!autoSubmitted && totalAnswered < 64) {
+    const ok = window.confirm(`Masih ada soal yang belum lengkap:\n• Subtes 1 (PT INKA): ${c.s1}/20\n• Subtes 2 (DISC): ${c.disc}/24\n• Subtes 3 (TPA): ${c.s3}/20\n\nTetap kirim jawaban sekarang?`);
+    if (!ok) return;
+  }
+  examSubmitting = true;
+  stopExamTimer();
+  try {
+    const res = await rpc('submitAssessmentPublic', {
+      attemptToken: activeExam.token,
+      answers: activeExam.answers,
+      autoSubmitted: !!autoSubmitted
+    }, autoSubmitted ? 'Waktu habis — mengirim jawaban…' : 'Mengirim & merekam jawaban…');
+    clearStoredAttempt();
+    activeExam = null;
+    renderAssessmentDoneScreen(res);
+    notify('Asesmen berhasil dikirim!');
+  } catch (err) {
+    examSubmitting = false;
+    notify(err.message, 'error');
+  }
+}
+
+function renderAssessmentDoneScreen(res) {
+  const host = $('assessment-content');
+  if (!host) return;
+  $('exam-timer').textContent = 'SELESAI';
+  $('exam-timer').className = 'exam-timer';
+  host.innerHTML = `<div class="panel success-top stack">
+    <div class="alert alert-success">${ICONS.check}<div class="alert-body"><strong>Asesmen Berhasil Diselesaikan!</strong>${esc(res.message || 'Jawaban Anda telah terekam.')}</div></div>
+    <div class="code-showcase">
+      <div class="eyebrow">Kode Pendaftaran Magang Anda</div>
+      <div class="big-code">${esc(res.code)}</div>
+      <p class="small muted">Selesai pada ${esc(res.submittedAtWib || '-')} • Paket ${esc(res.lockedPackage || '-')}</p>
+      <div class="action-row" style="justify-content:center;margin-top:14px">
+        <button type="button" id="btn-done-copy-code" class="secondary">Salin Kode</button>
+        <button type="button" id="btn-done-home">Kembali ke Portal Utama</button>
+      </div>
+    </div>
+    <p class="small muted" style="text-align:center">Ada pertanyaan? Hubungi WhatsApp Admin Prakerin INKA di <a href="https://wa.me/6281133352769" target="_blank" rel="noopener">081133352769</a>.</p>
+  </div>`;
+  if ($('btn-done-copy-code')) $('btn-done-copy-code').addEventListener('click', () => copyText(res.code, 'Kode Pendaftaran disalin.'));
+  if ($('btn-done-home')) $('btn-done-home').addEventListener('click', () => {
+    showShell('public-shell');
+    switchPubTab('status');
+    $('st-code').value = res.code || '';
+  });
 }
 
 // =============================================================================
@@ -1071,6 +1718,12 @@ function bindStatusForm() {
 async function lookupStatus(code, email) {
   showAlert($('status-error'), '');
   try {
+    if (String(code || '').toUpperCase().startsWith('MAG-')) {
+      const res = await rpc('checkInternshipStatus', { code, email }, 'Mencari status pendaftaran magang…');
+      lastCheckedCreds = { code, email };
+      renderInternshipStatusResult(res.application);
+      return;
+    }
     const res = await rpc('checkResearchStatus', { code, email }, 'Mencari data pengajuan…');
     lastCheckedCreds = { code, email };
     lastCheckedApp = res.application;
@@ -1079,6 +1732,40 @@ async function lookupStatus(code, email) {
     $('status-result').hidden = true;
     showAlert($('status-error'), err.message);
   }
+}
+
+function internshipBadgeClass(status) {
+  if (status === 'accepted') return 'good';
+  if (status === 'assessment_done') return 'info';
+  if (status === 'waitlist') return 'warn';
+  if (status === 'rejected') return 'bad';
+  return 'purple';
+}
+
+function renderInternshipStatusResult(app) {
+  const host = $('status-result');
+  host.hidden = false;
+  host.innerHTML = `<div class="panel stack">
+    <div class="between">
+      <div>
+        <span class="eyebrow mono">${esc(app.code)} • ${esc(app.levelLabel)}</span>
+        <h2>${esc(app.fullName)}</h2>
+        <p class="small muted">${esc(app.institution)} • ${esc(app.major)}</p>
+      </div>
+      <span class="badge ${internshipBadgeClass(app.status)}">${esc(app.statusLabel)}</span>
+    </div>
+    ${app.hcbpNote ? `<div class="alert ${app.status === 'accepted' ? 'alert-success' : app.status === 'rejected' ? 'alert-error' : ''}">${ICONS.info}<div class="alert-body"><strong>Catatan HCBP</strong>${esc(app.hcbpNote)}</div></div>` : ''}
+    <div class="kv-grid">
+      <div class="kv-item"><div class="k">Divisi Harapan</div><div class="v">${esc(app.preferredDivision)}</div></div>
+      <div class="kv-item"><div class="k">Periode Magang</div><div class="v">${esc(app.startPeriod)} s/d ${esc(app.endDateLabel)}</div></div>
+      <div class="kv-item"><div class="k">Preferensi Lokasi</div><div class="v">${esc(app.placement)}</div></div>
+      ${app.assignedDivision ? `<div class="kv-item"><div class="k">Penempatan Ditetapkan</div><div class="v"><strong>${esc(app.assignedDivision)} (${esc(app.assignedPlacement)})</strong></div></div>` : ''}
+    </div>
+  </div>
+  <div class="panel stack-sm">
+    <h3>Timeline Pendaftaran (WIB)</h3>
+    ${renderTimelineHtml(app.timeline)}
+  </div>`;
 }
 
 function renderStatusResult(app) {
@@ -1508,11 +2195,15 @@ function renderWorkspace() {
     (dashboardState.divisions || []).map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
   divSel.value = prevDiv;
 
-  if (!isAdmin && currentWsTab === 'settings') currentWsTab = 'research';
+  if (!isAdmin && (currentWsTab === 'settings' || currentWsTab === 'internships')) currentWsTab = 'research';
   switchWsTab(currentWsTab);
   renderKpis();
   renderResearchTable();
-  if (isAdmin) renderSettingsTab();
+  if (isAdmin) {
+    renderInternshipKpis();
+    renderInternshipsTable();
+    renderSettingsTab();
+  }
 }
 
 function switchWsTab(tab) {
@@ -1521,6 +2212,7 @@ function switchWsTab(tab) {
     btn.setAttribute('aria-pressed', btn.dataset.wsTab === tab ? 'true' : 'false');
   });
   $('ws-tab-research').hidden = tab !== 'research';
+  if ($('ws-tab-internships')) $('ws-tab-internships').hidden = tab !== 'internships';
   $('ws-tab-settings').hidden = tab !== 'settings';
 }
 
@@ -1896,6 +2588,249 @@ async function refreshAfterMutation(reopenAppId) {
 }
 
 // =============================================================================
+// 5B. ADMIN INTERNSHIP APPLICATIONS & ASSESSMENT SCORES
+// =============================================================================
+function renderInternshipKpis() {
+  const host = $('ws-int-kpi-grid');
+  if (!host || !dashboardState) return;
+  const c = dashboardState.internshipCounts || {};
+  const activeSt = $('ws-int-status-filter').value;
+  const items = [
+    { key: '', label: 'Semua Pendaftar', val: c.total || 0, cls: '' },
+    { key: 'assessment_pending', label: 'Sedang Asesmen', val: c.assessment_pending || 0, cls: 'purple' },
+    { key: 'assessment_done', label: 'Siap Seleksi', val: c.assessment_done || 0, cls: '' },
+    { key: 'accepted', label: 'Lolos Seleksi', val: c.accepted || 0, cls: 'good' },
+    { key: 'waitlist', label: 'Cadangan', val: c.waitlist || 0, cls: 'warn' },
+    { key: 'rejected', label: 'Tidak Lolos', val: c.rejected || 0, cls: 'bad' }
+  ];
+  host.innerHTML = items.map(it => `<button type="button" class="kpi-card ${it.cls}" data-int-kpi="${esc(it.key)}" aria-pressed="${activeSt === it.key ? 'true' : 'false'}">
+    <span class="kpi-label">${esc(it.label)}</span>
+    <span class="kpi-val">${it.val}</span>
+  </button>`).join('');
+  host.querySelectorAll('[data-int-kpi]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $('ws-int-status-filter').value = btn.dataset.intKpi;
+      renderInternshipKpis();
+      renderInternshipsTable();
+    });
+  });
+}
+
+function filteredInternships() {
+  const q = ($('ws-int-search')?.value || '').trim().toLowerCase();
+  const lvl = $('ws-int-level-filter')?.value || '';
+  const st = $('ws-int-status-filter')?.value || '';
+  return (dashboardState.internships || []).filter(a => {
+    if (lvl && a.level !== lvl) return false;
+    if (st && a.status !== st) return false;
+    if (q) {
+      const hay = [a.code, a.fullName, a.nis, a.nim, a.email, a.institution, a.major, a.preferredDivision, a.placement].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderInternshipsTable() {
+  const host = $('ws-int-table-container');
+  if (!host || !dashboardState) return;
+  const list = filteredInternships();
+  if (!list.length) {
+    host.innerHTML = `<div class="empty-state"><strong>Belum ada pendaftar magang sesuai filter.</strong><p class="small muted">Aktifkan pendaftaran SMK/Mahasiswa di tab Akun &amp; Pengaturan.</p></div>`;
+    return;
+  }
+  host.innerHTML = `<div class="table-wrap" tabindex="0" role="region" aria-label="Tabel pendaftar magang">
+    <table>
+      <thead>
+        <tr>
+          <th>Kode &amp; Jenjang</th>
+          <th>Peserta &amp; Instansi</th>
+          <th>Divisi &amp; Lokasi</th>
+          <th>Skor Asesmen</th>
+          <th>Profil DISC</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${list.map(a => {
+          const as = a.assessment;
+          const scoreHtml = as && as.status === 'submitted'
+            ? `<strong>${as.totalScore}/200</strong> (${as.percentage}%)<div class="cell-sub">S1: ${as.subtes1Score} • S3: ${as.subtes3Score} • Paket ${esc(as.lockedPackage)}</div>`
+            : `<span class="muted small">${as ? 'Berjalan (Paket ' + esc(as.lockedPackage) + ')' : 'Belum mulai'}</span>`;
+          const discHtml = as && as.disc
+            ? `<span class="badge info">${esc(as.disc.profileCode)}</span><div class="cell-sub">${esc(as.disc.profileLabel)}</div>`
+            : '<span class="muted small">-</span>';
+          return `<tr>
+            <td data-label="Kode"><span class="mono cell-title">${esc(a.code)}</span><div class="cell-sub">${esc(a.levelLabel)}</div></td>
+            <td data-label="Peserta">
+              <div class="cell-title">${esc(a.fullName)}</div>
+              <div class="cell-sub">${esc(a.institution)} • ${esc(a.major)}</div>
+              <a class="small" href="${esc(a.waUrl)}" target="_blank" rel="noopener">WA ${esc(a.phoneDisplay)}</a>
+            </td>
+            <td data-label="Divisi &amp; Lokasi">${esc(a.preferredDivision)}<div class="cell-sub">${esc(a.placement)} • ${esc(a.startPeriod)}</div></td>
+            <td data-label="Skor Asesmen">${scoreHtml}</td>
+            <td data-label="Profil DISC">${discHtml}</td>
+            <td data-label="Status"><span class="badge ${internshipBadgeClass(a.status)}">${esc(a.statusLabel)}</span></td>
+            <td data-label="Aksi" class="td-actions"><button type="button" class="btn-sm" data-open-int="${esc(a.id)}">Tinjau</button></td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+  </div>`;
+  host.querySelectorAll('[data-open-int]').forEach(btn => {
+    btn.addEventListener('click', () => openInternshipDrawer(btn.dataset.openInt));
+  });
+}
+
+function openInternshipDrawer(appId) {
+  const app = (dashboardState.internships || []).find(a => a.id === appId);
+  if (!app) return;
+  const as = app.assessment;
+  const d = as && as.disc ? as.disc : null;
+  const isSmk = app.level === 'smk';
+  const divs = (phase2Info && phase2Info.divisions) || DEFAULT_INTERN_DIVISIONS;
+
+  $('modal-title').textContent = app.fullName;
+  $('modal-subtitle').textContent = `${app.code} • ${app.levelLabel} • ${app.institution}`;
+  $('modal-badge').hidden = false;
+  $('modal-badge').className = 'badge ' + internshipBadgeClass(app.status);
+  $('modal-badge').textContent = app.statusLabel;
+
+  let scoreSectionHtml = `<div class="dialog-section"><h3>Hasil Asesmen Online</h3><p class="muted small">Peserta belum menyelesaikan asesmen.</p></div>`;
+  if (as && as.status === 'submitted') {
+    const durMin = as.durationSecondsUsed ? (as.durationSecondsUsed / 60).toFixed(1) + ' menit' : '-';
+    const maxAbs = Math.max(12, ...['D', 'I', 'S', 'C'].map(k => d ? Math.abs(d.change[k] || 0) : 0));
+    const discBarsHtml = d ? `<div style="margin-top:8px">
+      <div class="between" style="margin-bottom:8px">
+        <div><strong>Profil DISC Dominan: ${esc(d.profileCode)} (${esc(d.profileLabel)})</strong><div class="small muted">${esc(d.summary || '')}</div></div>
+        <span class="badge info">${d.answeredCount}/${d.totalCount} terjawab</span>
+      </div>
+      <div class="disc-bars">
+        ${['D', 'I', 'S', 'C'].map(t => {
+          const m = d.most[t] || 0;
+          const l = d.least[t] || 0;
+          const ch = d.change[t] || 0;
+          const pct = Math.max(8, Math.min(100, Math.round(((ch + maxAbs) / (maxAbs * 2)) * 100)));
+          return `<div class="disc-bar-row">
+            <span class="disc-trait-pill t-${t}">${t}</span>
+            <div class="disc-bar-track"><div class="disc-bar-fill t-${t}" style="width:${pct}%"></div></div>
+            <span class="small mono" style="text-align:right">M:${m} L:${l} Δ${ch >= 0 ? '+' : ''}${ch}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <details class="disc-recap"><summary>Lihat Rekap Mentah 24 Nomor M/L</summary>
+        <div class="kv-grid">${Object.keys(d.raw || {}).sort().map(qid => {
+          const r = d.raw[qid];
+          return `<div class="kv-item"><div class="k">${esc(qid)}</div><div class="v mono small">M: ${r.mTrait || '-'} (${r.m != null ? r.m + 1 : '-'}) • L: ${r.lTrait || '-'} (${r.l != null ? r.l + 1 : '-'})</div></div>`;
+        }).join('')}</div>
+      </details>
+    </div>` : '';
+
+    scoreSectionHtml = `<div class="dialog-section">
+      <div class="between"><h3>Hasil Asesmen Online (Paket ${esc(as.lockedPackage)})</h3><span class="small muted">${durMin}</span></div>
+      <div class="score-grid">
+        <div class="score-tile"><div class="s-lbl">Subtes 1 (INKA)</div><div class="s-num">${as.subtes1Score}</div><div class="s-sub">${as.subtes1Correct}/20 benar</div></div>
+        <div class="score-tile"><div class="s-lbl">Subtes 3 (TPA)</div><div class="s-num">${as.subtes3Score}</div><div class="s-sub">${as.subtes3Correct}/20 benar</div></div>
+        <div class="score-tile"><div class="s-lbl">Total Skor</div><div class="s-num">${as.totalScore}/200</div><div class="s-sub">${as.percentage}%</div></div>
+      </div>
+      ${discBarsHtml}
+    </div>`;
+  }
+
+  $('modal-body').innerHTML = `
+    <div class="dialog-section">
+      <div class="between">
+        <h3>Biodata Peserta (${esc(app.levelLabel)})</h3>
+        <div class="action-row">
+          <a class="secondary btn btn-sm" href="${esc(app.waUrl)}" target="_blank" rel="noopener">WA Peserta</a>
+          ${isSmk && app.picWaUrl ? `<a class="secondary btn btn-sm" href="${esc(app.picWaUrl)}" target="_blank" rel="noopener">WA Guru/PIC</a>` : ''}
+          ${!isSmk && app.advisorWaUrl ? `<a class="secondary btn btn-sm" href="${esc(app.advisorWaUrl)}" target="_blank" rel="noopener">WA Dosen</a>` : ''}
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv-item"><div class="k">${isSmk ? 'NIS' : 'NIM'}</div><div class="v">${esc(isSmk ? app.nis : app.nim)}</div></div>
+        <div class="kv-item"><div class="k">Email</div><div class="v">${esc(app.email)}</div></div>
+        <div class="kv-item"><div class="k">${isSmk ? 'Nama Sekolah' : 'Perguruan Tinggi'}</div><div class="v"><strong>${esc(app.institution)}</strong></div></div>
+        <div class="kv-item"><div class="k">Jurusan / Prodi</div><div class="v">${esc(app.major)}</div></div>
+        ${isSmk
+          ? `<div class="kv-item"><div class="k">Jenis Kelamin</div><div class="v">${esc(app.gender || '-')}</div></div>
+             <div class="kv-item"><div class="k">PIC / Guru</div><div class="v">${esc(app.picName || '-')} (${esc(app.picPhoneDisplay || '-')})</div></div>`
+          : `<div class="kv-item"><div class="k">IPK</div><div class="v"><strong>${esc(app.ipk || '-')}</strong></div></div>
+             <div class="kv-item"><div class="k">WA Dosen Pembimbing</div><div class="v">${esc(app.advisorPhoneDisplay || '-')}</div></div>`}
+        <div class="kv-item"><div class="k">Divisi Harapan</div><div class="v">${esc(app.preferredDivision)}</div></div>
+        <div class="kv-item"><div class="k">Periode Magang</div><div class="v">${esc(app.startPeriod)} s/d ${esc(app.endDateLabel)}</div></div>
+        <div class="kv-item"><div class="k">Preferensi Lokasi</div><div class="v">${esc(app.placement)}</div></div>
+      </div>
+      <div class="action-row">
+        ${app.files?.cover_letter ? `<button type="button" class="secondary btn-sm" data-int-file="cover_letter">${ICONS.pdf}Surat Pengantar</button>` : ''}
+        ${app.files?.transcript ? `<button type="button" class="secondary btn-sm" data-int-file="transcript">${ICONS.pdf}Transkrip Nilai</button>` : ''}
+        ${app.files?.ktm ? `<button type="button" class="secondary btn-sm" data-int-file="ktm">${ICONS.pdf}KTM</button>` : ''}
+        ${app.files?.proposal ? `<button type="button" class="secondary btn-sm" data-int-file="proposal">${ICONS.pdf}Proposal Magang</button>` : ''}
+      </div>
+    </div>
+
+    ${scoreSectionHtml}
+
+    <div class="dialog-section">
+      <h3>Keputusan Seleksi HCBP</h3>
+      <div id="int-dlg-err" class="alert alert-error" role="alert" hidden></div>
+      <div class="grid2">
+        <div class="field"><label for="int-rv-div">Divisi Penempatan (bila Lolos)</label><select id="int-rv-div">${divs.map(dv => `<option value="${esc(dv)}" ${dv === (app.assignedDivision || app.preferredDivision) ? 'selected' : ''}>${esc(dv)}</option>`).join('')}</select></div>
+        <div class="field"><label for="int-rv-place">Lokasi Pabrik</label><select id="int-rv-place"><option value="Pabrik Madiun" ${(app.assignedPlacement || app.placement) === 'Pabrik Madiun' ? 'selected' : ''}>Pabrik Madiun</option><option value="Pabrik Banyuwangi" ${(app.assignedPlacement || app.placement) === 'Pabrik Banyuwangi' ? 'selected' : ''}>Pabrik Banyuwangi</option></select></div>
+      </div>
+      <div class="field"><label for="int-rv-note">Catatan Seleksi (tampil di Cek Status)</label><textarea id="int-rv-note" placeholder="Catatan opsional untuk peserta…">${esc(app.hcbpNote || '')}</textarea></div>
+      <label class="toggle-row">
+        <span class="small">Kirim notifikasi email pengumuman ke peserta (gunakan kuota email harian)</span>
+        <input id="int-rv-mail" type="checkbox">
+      </label>
+      <div class="action-row">
+        <button type="button" class="success" data-int-dec="accepted">Lolos Seleksi</button>
+        <button type="button" class="secondary" data-int-dec="waitlist">Cadangan</button>
+        <button type="button" class="danger" data-int-dec="rejected">Tidak Lolos</button>
+      </div>
+    </div>
+
+    <div class="dialog-section">
+      <h3>Riwayat Timeline (WIB)</h3>
+      ${renderTimelineHtml(app.timeline)}
+    </div>
+  `;
+
+  $('modal-body').querySelectorAll('[data-int-file]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await rpc('downloadInternshipDoc', { id: app.id, kind: btn.dataset.intFile }, 'Membuka berkas PDF…');
+        openPdfFromBase64(res.fileName, res.base64, false);
+      } catch (err) { notify(err.message, 'error'); }
+    });
+  });
+
+  $('modal-body').querySelectorAll('[data-int-dec]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      showAlert($('int-dlg-err'), '');
+      try {
+        const res = await rpc('reviewInternshipByHcbp', {
+          id: app.id,
+          revision: app.revision,
+          decision: btn.dataset.intDec,
+          assignedDivision: $('int-rv-div').value,
+          assignedPlacement: $('int-rv-place').value,
+          note: $('int-rv-note').value.trim(),
+          sendEmail: $('int-rv-mail').checked
+        }, 'Menyimpan keputusan seleksi…');
+        notify(res.message);
+        dashboardState = await rpc('dashboard', {}, 'Memperbarui data…');
+        renderWorkspace();
+        openInternshipDrawer(app.id);
+      } catch (err) { showAlert($('int-dlg-err'), err.message); }
+    });
+  });
+
+  if (!$('modal').open) $('modal').showModal();
+}
+
+// =============================================================================
 // 6. ADMIN SETTINGS & ACCOUNTS TAB
 // =============================================================================
 function renderSettingsTab() {
@@ -1969,7 +2904,22 @@ function renderSettingsTab() {
           <label for="set-divisions">Daftar Divisi ${esc(BRAND.companyShort)} (1 divisi per baris)</label>
           <textarea id="set-divisions" style="min-height:140px">${esc((s.divisions || []).join('\n'))}</textarea>
         </div>
-        <div class="grid3">
+        <div class="form-section-title" style="border-bottom:0;padding-bottom:0">Kontrol Buka / Tutup Pendaftaran Magang (Manual)</div>
+        <div class="grid2">
+          <label class="toggle-row">
+            <div><strong class="small">Pendaftaran SMK / PSG</strong><div class="small muted">${s.phase2SmkOpen ? 'Saat ini DIBUKA untuk umum' : 'Saat ini DITUTUP'}</div></div>
+            <input id="set-p2-smk-open" type="checkbox" ${s.phase2SmkOpen ? 'checked' : ''}>
+          </label>
+          <label class="toggle-row">
+            <div><strong class="small">Pendaftaran Mahasiswa / PKL</strong><div class="small muted">${s.phase2MahasiswaOpen ? 'Saat ini DIBUKA untuk umum' : 'Saat ini DITUTUP'}</div></div>
+            <input id="set-p2-mhs-open" type="checkbox" ${s.phase2MahasiswaOpen ? 'checked' : ''}>
+          </label>
+        </div>
+        <div class="field">
+          <label for="set-p2-closed-msg">Pesan Pengumuman Saat Pendaftaran Ditutup</label>
+          <textarea id="set-p2-closed-msg" style="min-height:110px">${esc(s.phase2ClosedMessage || '')}</textarea>
+        </div>
+        <div class="grid2">
           <div class="field">
             <label for="set-p2-override">Override Paket Assessment (Fase 2)</label>
             <select id="set-p2-override">
@@ -1978,8 +2928,7 @@ function renderSettingsTab() {
               <option value="B" ${s.phase2ManualPackage === 'B' ? 'selected' : ''}>Paksa Paket B</option>
             </select>
           </div>
-          <div class="field"><label for="set-p2-grade">Passing Grade Fase 2</label><input id="set-p2-grade" type="number" min="0" max="100" value="${esc(s.phase2PassingGrade ?? 70)}"></div>
-          <div class="field"><label for="set-p2-dur">Durasi Ujian (Menit)</label><input id="set-p2-dur" type="number" min="5" max="180" value="${esc(s.phase2DurationMinutes ?? 30)}"></div>
+          <div class="field"><label for="set-p2-dur">Durasi Asesmen (Menit)</label><input id="set-p2-dur" type="number" min="5" max="180" value="${esc(s.phase2DurationMinutes ?? 90)}"></div>
         </div>
         <div><button type="submit">Simpan Pengaturan</button></div>
       </form>
@@ -2021,12 +2970,15 @@ function renderSettingsTab() {
         smTitle: $('set-sm-title').value.trim(),
         frontendUrl: $('set-frontend-url').value.trim(),
         divisionsText: $('set-divisions').value,
+        phase2SmkOpen: $('set-p2-smk-open').checked,
+        phase2MahasiswaOpen: $('set-p2-mhs-open').checked,
+        phase2ClosedMessage: $('set-p2-closed-msg').value,
         phase2ManualPackage: $('set-p2-override').value,
-        phase2PassingGrade: Number($('set-p2-grade').value),
         phase2DurationMinutes: Number($('set-p2-dur').value)
       }, 'Menyimpan pengaturan portal…');
       notify(res.message);
       dashboardState = await rpc('dashboard', {}, 'Memperbarui data…');
+      if (dashboardState.phase2) phase2Info = dashboardState.phase2;
       renderWorkspace();
     } catch (err) { notify(err.message, 'error'); }
   });
@@ -2104,6 +3056,31 @@ function bindGlobalEvents() {
     renderKpis();
     renderResearchTable();
   });
+  $('ws-int-search')?.addEventListener('input', renderInternshipsTable);
+  $('ws-int-level-filter')?.addEventListener('change', renderInternshipsTable);
+  $('ws-int-status-filter')?.addEventListener('change', () => { renderInternshipKpis(); renderInternshipsTable(); });
+  $('btn-ws-int-reset')?.addEventListener('click', () => {
+    $('ws-int-search').value = '';
+    $('ws-int-level-filter').value = '';
+    $('ws-int-status-filter').value = '';
+    renderInternshipKpis();
+    renderInternshipsTable();
+  });
+  $('btn-export-int-csv')?.addEventListener('click', async () => {
+    try {
+      const res = await rpc('exportInternshipCsv', {}, 'Menyiapkan rekap CSV Magang…');
+      const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify('Rekap CSV Magang berhasil diunduh.');
+    } catch (err) { notify(err.message, 'error'); }
+  });
   $('btn-export-csv').addEventListener('click', async () => {
     try {
       const res = await rpc('exportResearchCsv', {}, 'Menyiapkan file CSV…');
@@ -2136,6 +3113,10 @@ function bindGlobalEvents() {
         applyBranding();
       }
       if (remote && Array.isArray(remote.divisions)) BOOT.divisions = remote.divisions;
+      if (remote && remote.phase2) {
+        phase2Info = remote.phase2;
+        if (currentPubTab === 'internship') renderInternshipTab();
+      }
     }).catch(() => {});
   }
 
