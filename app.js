@@ -363,12 +363,10 @@ async function generateReceiptCardPng(info) {
   const isIntern = info.kind === 'internship' || String(info.code || '').toUpperCase().startsWith('MAG-');
   const levelLabel = info.levelLabel || (info.level === 'smk' ? 'SMK / PSG' : 'Mahasiswa / PKL');
 
-  ctx.fillStyle = '#7dd3fc';
-  ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
-  ctx.fillText(String(BRAND.companyShort || 'PT INKA (Persero)').toUpperCase(), textStartX, pad + 92);
+  const cardBrand = String(BRAND.brandName || 'SIMAG').replace(/\s+INKA\s*$/i, '').trim() || 'SIMAG';
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 34px "Segoe UI", Arial, sans-serif';
-  ctx.fillText(BRAND.brandName || 'SIMAG INKA', textStartX, pad + 134);
+  ctx.font = '800 42px "Segoe UI", Arial, sans-serif';
+  ctx.fillText(cardBrand, textStartX, pad + 111);
   ctx.fillStyle = '#dbeafe';
   ctx.font = '500 21px "Segoe UI", Arial, sans-serif';
   ctx.fillText(isIntern ? `Kartu Bukti Pendaftaran Magang (${levelLabel})` : 'Kartu Bukti Pengajuan Penelitian', pad + 54, pad + 206);
@@ -378,15 +376,18 @@ async function generateReceiptCardPng(info) {
   const badgeText = isIntern
     ? (info.assessmentDone ? 'ASESMEN SELESAI' : 'PENDAFTARAN DITERIMA')
     : 'PENGAJUAN DITERIMA';
-  roundRectPath(ctx, pad + 54, badgeY, 310, 48, 24);
+  ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
+  const badgeW = Math.ceil(ctx.measureText(badgeText).width) + 60;
+  roundRectPath(ctx, pad + 54, badgeY, badgeW, 48, 24);
   ctx.fillStyle = '#e1f8ec';
   ctx.fill();
   ctx.strokeStyle = '#86efac';
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.fillStyle = '#065f46';
-  ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
-  ctx.fillText(badgeText, pad + 88, badgeY + 31);
+  ctx.textAlign = 'center';
+  ctx.fillText(badgeText, pad + 54 + badgeW / 2, badgeY + 31);
+  ctx.textAlign = 'left';
 
   // Kotak Kode Pengajuan besar
   const codeBoxY = badgeY + 76;
