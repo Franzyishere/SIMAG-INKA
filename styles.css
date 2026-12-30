@@ -154,7 +154,10 @@ button.ghost, .btn.ghost {
   box-shadow: none;
 }
 button.ghost:hover, .btn.ghost:hover { background: #e8eff9; color: var(--text); }
-button.btn-sm, .btn.btn-sm { padding: 8px 12px; font-size: 13px; }
+button.btn-sm, .btn.btn-sm { padding: 6px 12px; font-size: 13px; gap: 6px; border-radius: 9px; }
+@media (min-width: 641px) {
+  button.btn-sm, .btn.btn-sm { min-height: 36px; }
+}
 button.btn-block, .btn.btn-block { width: 100%; }
 button.text-link {
   min-height: 36px;
@@ -487,8 +490,9 @@ input.input-uppercase {
   overflow-x: auto;
   padding: 4px 2px 10px;
   margin-bottom: 10px;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
+.public-tabs::-webkit-scrollbar { display: none; }
 .public-tabs button {
   flex: 1 0 auto;
   background: #ffffff;
@@ -727,9 +731,11 @@ input.input-uppercase {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 8px;
-  margin-bottom: 14px;
+  padding: 2px 0 8px;
+  margin-bottom: 12px;
+  scrollbar-width: none;
 }
+.ws-tabs::-webkit-scrollbar { display: none; }
 .ws-tabs button {
   flex: 0 0 auto;
   background: #ffffff;
@@ -1388,7 +1394,50 @@ details.disc-recap summary {
   background: var(--danger-light);
   color: var(--danger-dark);
 }
+/* === Proportional Workspace Subbar (Kuota Email + Ekspor CSV) === */
+.ws-subbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#ws-mail-quota {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  border-radius: 9px;
+}
+#btn-export-csv, #btn-export-int-csv {
+  white-space: nowrap;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  gap: 6px;
+  border-radius: 9px;
+}
 @media (max-width: 640px) {
+  .ws-subbar {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+  }
+  #ws-mail-quota {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  #btn-export-csv {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  #btn-export-int-csv {
+    width: 100%;
+    min-height: 44px;
+  }
   .ws-topbar {
     padding: max(8px, env(safe-area-inset-top, 0px)) 12px 8px;
   }
