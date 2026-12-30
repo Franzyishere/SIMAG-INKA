@@ -981,7 +981,14 @@ function getUiState() {
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch (_) { return null; }
 }
+function closeWsMenu() {
+  const panel = $('ws-menu-panel');
+  const trigger = $('btn-ws-menu');
+  if (panel) panel.hidden = true;
+  if (trigger) trigger.setAttribute('aria-expanded', 'false');
+}
 function showShell(shellId) {
+  closeWsMenu();
   if (shellId !== 'assessment-shell') stopExamTimer();
   ['public-shell', 'mentor-shell', 'verify-shell', 'assessment-shell', 'login-shell', 'workspace-shell'].forEach(id => {
     const el = $(id);
@@ -2410,6 +2417,8 @@ function renderWorkspace() {
   }
   $('ws-role-subtitle').textContent = isAdmin ? 'Admin HCBP' : 'Senior Manager HCBP';
   $('ws-user-badge').textContent = `${u.name} (${isAdmin ? 'Admin' : 'SM HCBP'})`;
+  if ($('ws-menu-name')) $('ws-menu-name').textContent = u.name;
+  if ($('ws-menu-role')) $('ws-menu-role').textContent = `${isAdmin ? 'Admin HCBP' : 'SM HCBP'} • ${u.email || ''}`;
   $('ws-heading').textContent = isAdmin ? 'Daftar Pengajuan Penelitian' : 'Antrean Pengesahan TTD SM HCBP';
   $('ws-subheading').textContent = isAdmin
     ? 'Seluruh waktu dalam WIB (Asia/Jakarta). Kuota email dijaga ketat.'
@@ -3319,8 +3328,25 @@ function bindGlobalEvents() {
   document.querySelectorAll('[data-ws-tab]').forEach(btn => {
     btn.addEventListener('click', () => switchWsTab(btn.dataset.wsTab));
   });
-  $('btn-ws-password')?.addEventListener('click', openChangePasswordDialog);
+  $('btn-ws-menu')?.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const panel = $('ws-menu-panel');
+    const trigger = $('btn-ws-menu');
+    if (!panel || !trigger) return;
+    const willOpen = panel.hidden;
+    panel.hidden = !willOpen;
+    trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  });
+  document.addEventListener('click', ev => {
+    const wrap = document.querySelector('.ws-menu-wrap');
+    if (wrap && !wrap.contains(ev.target)) closeWsMenu();
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') closeWsMenu();
+  });
+  $('btn-ws-password')?.addEventListener('click', () => { closeWsMenu(); openChangePasswordDialog(); });
   $('btn-ws-logout')?.addEventListener('click', async () => {
+    closeWsMenu();
     try { await rpc('logout', {}, 'Keluar…'); } catch (_) {}
     sessionToken = '';
     dashboardState = null;

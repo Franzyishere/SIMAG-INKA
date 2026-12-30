@@ -12,7 +12,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SIMAG INKA — Portal Penelitian &amp; Pendaftaran">
   <meta property="og:description" content="Ajukan permohonan penelitian, lacak status, unduh surat balasan resmi, dan verifikasi TTD QR Code PT INKA (Persero).">
-  <link rel="stylesheet" href="./styles.css?v=96ac40ec">
+  <link rel="stylesheet" href="./styles.css?v=23476419">
 </head>
 <body>
   <!-- Busy & Toast Overlays -->
@@ -407,17 +407,31 @@
           <span id="ws-role-subtitle">Dashboard Internal HCBP</span>
         </div>
       </div>
-      <div class="ws-actions">
+      <div class="ws-topbar-right">
         <span id="ws-user-badge" class="badge info ws-user-badge"></span>
-        <div class="ws-action-btns">
-          <button type="button" id="btn-ws-password" class="secondary btn-sm" title="Ubah password akun" aria-label="Ubah password akun">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span>Password</span>
+        <div class="ws-menu-wrap">
+          <button type="button" id="btn-ws-menu" class="ws-menu-trigger secondary" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-menu-panel" aria-label="Menu akun" title="Menu akun">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5" r="2"/>
+              <circle cx="12" cy="12" r="2"/>
+              <circle cx="12" cy="19" r="2"/>
+            </svg>
           </button>
-          <button type="button" id="btn-ws-logout" class="danger btn-sm" aria-label="Keluar dari akun internal" title="Keluar">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            <span>Keluar</span>
-          </button>
+          <div id="ws-menu-panel" class="ws-menu-panel" role="menu" hidden>
+            <div class="ws-menu-head">
+              <strong id="ws-menu-name">Akun Internal</strong>
+              <span id="ws-menu-role" class="small muted"></span>
+            </div>
+            <div class="ws-menu-divider" role="separator"></div>
+            <button type="button" id="btn-ws-password" class="ws-menu-item" role="menuitem">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>Ubah Password</span>
+            </button>
+            <button type="button" id="btn-ws-logout" class="ws-menu-item danger-item" role="menuitem">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Keluar</span>
+            </button>
+          </div>
         </div>
       </div>
     </header>
@@ -432,7 +446,7 @@
         <div class="action-row">
           <span id="ws-mail-quota" class="badge good" hidden></span>
           <button type="button" id="btn-export-csv" class="secondary btn-sm" hidden>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Ekspor CSV
           </button>
         </div>
@@ -542,6 +556,6 @@
 
   <script src="./config.js"></script>
   <script src="./logo.js"></script>
-  <script src="./app.js?v=cdc7438e"></script>
+  <script src="./app.js?v=08ce4d5c"></script>
 </body>
 </html>

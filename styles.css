@@ -753,6 +753,11 @@ input.input-uppercase {
   --tint: #edf4ff;
   text-align: left;
   display: grid;
+  justify-content: stretch;
+  justify-items: start;
+  align-items: start;
+  align-content: space-between;
+  width: 100%;
   gap: 4px;
   padding: 14px 16px;
   border-radius: 14px;
@@ -769,7 +774,7 @@ input.input-uppercase {
 .kpi-card.bad { --tone: #b91c1c; --tint: #feecec; }
 .kpi-card.purple { --tone: #6b21a8; --tint: #f5ecff; }
 .kpi-card .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.kpi-card .kpi-val { font-size: 24px; font-weight: 800; color: var(--tone); line-height: 1.15; }
+.kpi-card .kpi-val { font-size: 24px; font-weight: 800; color: var(--tone); line-height: 1.15; font-variant-numeric: tabular-nums; }
 
 .filter-bar {
   background: var(--surface);
@@ -1001,6 +1006,11 @@ dialog .modal-body {
 }
 .level-card {
   display: grid;
+  justify-content: stretch;
+  justify-items: stretch;
+  align-items: start;
+  align-content: start;
+  width: 100%;
   gap: 6px;
   text-align: left;
   padding: 16px;
@@ -1274,20 +1284,12 @@ details.disc-recap summary {
   align-items: center;
 }
 
-/* === Polish Workspace Topbar & Mobile Akses Internal === */
-.ws-actions {
+/* === Polish Workspace Topbar (Kebab Menu ⋮) & Mobile Akses Internal === */
+.ws-topbar-right {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
-}
-.ws-action-btns {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.ws-action-btns button {
-  white-space: nowrap;
+  flex-shrink: 0;
 }
 .ws-user-badge {
   max-width: 240px;
@@ -1295,41 +1297,104 @@ details.disc-recap summary {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 720px) {
-  .ws-topbar {
-    flex-wrap: wrap;
-    row-gap: 10px;
-    padding: max(10px, env(safe-area-inset-top, 0px)) 12px 10px;
-  }
-  .ws-topbar .brand-lockup {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  .ws-actions {
-    width: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-  .ws-user-badge {
-    max-width: 100%;
-    justify-content: center;
-  }
-  .ws-action-btns {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    width: 100%;
-  }
-  .ws-action-btns button {
-    min-height: 44px;
-    padding: 8px 6px;
-    font-size: 12.5px;
-    justify-content: center;
-    gap: 5px;
-  }
+.ws-menu-wrap {
+  position: relative;
+}
+.ws-menu-trigger {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  display: inline-grid;
+  place-items: center;
+  background: #ffffff;
+  color: var(--navy);
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+}
+.ws-menu-trigger:hover,
+.ws-menu-trigger[aria-expanded="true"] {
+  background: #edf4ff;
+  border-color: #93b4f7;
+}
+.ws-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(252px, calc(100vw - 24px));
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+  z-index: 220;
+  display: grid;
+  gap: 2px;
+}
+.ws-menu-panel[hidden] {
+  display: none;
+}
+.ws-menu-head {
+  padding: 8px 10px;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ws-menu-head strong {
+  font-size: 13.5px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-menu-head span {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-menu-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
+}
+.ws-menu-item {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  text-align: left;
+}
+.ws-menu-item:hover {
+  background: #f1f5fb;
+  color: var(--navy);
+}
+.ws-menu-item.danger-item {
+  color: var(--danger-dark);
+}
+.ws-menu-item.danger-item:hover {
+  background: var(--danger-light);
+  color: var(--danger-dark);
 }
 @media (max-width: 640px) {
+  .ws-topbar {
+    padding: max(8px, env(safe-area-inset-top, 0px)) 12px 8px;
+  }
+  .ws-user-badge {
+    display: none;
+  }
   .login-page {
     padding: 12px 12px calc(24px + env(safe-area-inset-bottom, 0px));
     align-content: start;
